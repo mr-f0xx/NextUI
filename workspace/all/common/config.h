@@ -140,6 +140,7 @@ typedef struct
 	bool romsUseFolderBackground;
 	bool showQuickSwitcherUi;
 	int defaultView;
+	int language; // 0 = English, 1 = French
 
 	// Mute switch
 	bool muteLeds;
@@ -405,6 +406,9 @@ void CFG_setShowFolderNamesAtRoot(bool show);
 bool CFG_getWifi(void);
 void CFG_setWifi(bool on);
 // Default view on boot
+int CFG_getLanguage(void);
+void CFG_setLanguage(int language);
+
 int CFG_getDefaultView(void);
 void CFG_setDefaultView(int view);
 // Quick switcher UI painting on/off

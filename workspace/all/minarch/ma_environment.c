@@ -5,6 +5,7 @@
 #include "ma_input.h"
 #include "ra_integration.h"
 #include "ma_environment.h"
+#include "config.h"
 
 static bool set_rumble_state(unsigned port, enum retro_rumble_effect effect, uint16_t strength) {
 	// TODO: handle other args? not sure I can
@@ -208,7 +209,7 @@ bool environment_callback(unsigned cmd, void *data) { // copied from picoarch in
 	}
 	case RETRO_ENVIRONMENT_GET_LANGUAGE: { /* 39 */
 		// puts("RETRO_ENVIRONMENT_GET_LANGUAGE");
-		if (data) *(int *) data = RETRO_LANGUAGE_ENGLISH;
+		if (data) *(int *) data = CFG_getLanguage() == 1 ? RETRO_LANGUAGE_FRENCH : RETRO_LANGUAGE_ENGLISH;
 		break;
 	}
 	case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER: { /* (40 | RETRO_ENVIRONMENT_EXPERIMENTAL) */

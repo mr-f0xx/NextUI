@@ -9,6 +9,8 @@
 #include "utils.h"
 
 NextUISettings settings = {0};
+// Setters are also used while loading; do not overwrite unread settings.
+static bool loadingSettings = false;
 
 // deprecated
 uint32_t THEME_COLOR1_255;
@@ -142,6 +144,7 @@ static void setPaletteNameRaw(const char *name);
 
 void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
 {
+    loadingSettings = true;
     CFG_defaults(&settings);
     settings.onFontChange = cb;
     settings.onColorSet = ccb;
@@ -377,6 +380,11 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
                 CFG_setWifi((bool)temp_value);
                 continue;
             }
+            if (sscanf(line, "language=%i", &temp_value) == 1)
+            {
+                CFG_setLanguage(temp_value);
+                continue;
+            }
             if (sscanf(line, "defaultView=%i", &temp_value) == 1)
             {
                 CFG_setDefaultView(temp_value);
@@ -528,6 +536,8 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
         }
         fclose(file);
     }
+
+    loadingSettings = false;
 
     // load gfx related stuff until we drop the indirection
     CFG_setColor(1, CFG_getColor(COLOR_MAIN));
@@ -974,6 +984,16 @@ void CFG_setWifi(bool on)
 {
     settings.wifi = on;
     CFG_sync();
+}
+
+int CFG_getLanguage(void)
+{
+    return settings.language;
+}
+
+void CFG_setLanguage(int language)
+{
+    settings.language = (language == 1) ? 1 : 0;
 }
 
 int CFG_getDefaultView(void)
@@ -1600,6 +1620,7 @@ void CFG_get(const char *key, char *value)
 
 void CFG_sync(void)
 {
+    if (loadingSettings) return;
     // write to file
     char settingsPath[MAX_PATH];
     const char *shared_userdata = getenv("SHARED_USERDATA_PATH");
@@ -1661,6 +1682,7 @@ void CFG_sync(void)
     fprintf(file, "artWidth=%i\n", (int)(settings.gameArtWidth * 100));
     fprintf(file, "wifi=%i\n", settings.wifi);
     fprintf(file, "defaultView=%i\n", settings.defaultView);
+    fprintf(file, "language=%i\n", settings.language);
     fprintf(file, "quickSwitcherUi=%i\n", settings.showQuickSwitcherUi);
     fprintf(file, "wifiDiagnostics=%i\n", settings.wifiDiagnostics);
     fprintf(file, "bluetooth=%i\n", settings.bluetooth);
