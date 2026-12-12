@@ -1,0 +1,9 @@
+version=1
+name=Amber on Black
+color1=0xFFB000FF
+color2=0x1C1000FF
+color3=0x342000FF
+color4=0xFFB000FF
+color5=0x000000FF
+color6=0xC58000FF
+color7=0x000000FF

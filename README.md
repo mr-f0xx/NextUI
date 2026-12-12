@@ -38,6 +38,28 @@ A CFW based of MinUI with a rebuild emulation engine and tons of added features 
 
 For other devices we recommend checking out [MinUI](https://github.com/shauninman/MinUI)
 
+## Language
+
+Choose **Settings → System → Language / Langue**, then reopen Settings to apply
+its labels. Restart the launcher or game for the new language to take effect in
+those processes. French core-option text is used when a libretro core supplies
+it; missing translations fall back to the core's English text. Game titles,
+filenames, achievement content and independently supplied paks are not
+translated by NextUI.
+
+## Automatic game resume
+
+Under **Settings → In-Game**, enable **Auto save and load** to save a separate
+automatic state when a game exits and load the newest available manual or
+automatic state on a normal launch. An explicit Resume selection still uses
+its selected slot. **Quick resume on power off** resumes a game after a
+controlled shutdown while playing; it defaults to on, matching existing
+behaviour. Disable it to return to the launcher instead.
+
+These features require a core that supports save states and are unavailable in
+RetroAchievements Hardcore mode. An unexpected power loss cannot trigger a
+new save. Existing states are retained if writing a new state fails.
+
 ## License
 
 This project is licensed under [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
@@ -149,3 +171,7 @@ Our wiki has a [list of all available Paks](https://nextui.loveretro.games/pak-s
 ---
 
 ## For all other info visit our website: [nextui.loveretro.games](https://nextui.loveretro.games)
+
+### Main menu backgrounds
+
+Place PNG or JPEG images in `Backgrounds` at the root of the SD card, then select one under **Settings → Appearance → Main menu background**. The default uses the legacy `/bg.png` if present; it also serves as a fallback when a selected image is missing. Enabled per-folder backgrounds take priority. Dracula, Amber on Black, Gruvbox and Tokyo Night are available in the color palette picker.

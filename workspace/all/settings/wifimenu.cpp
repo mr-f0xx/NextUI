@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "wifimenu.hpp"
 #include "keyboardprompt.hpp"
 
@@ -13,13 +14,13 @@ typedef std::shared_lock<Lock> ReadLock;
 using namespace Wifi;
 using namespace std::placeholders;
 
-Menu::Menu(const int &globalQuit, int &globalDirty) : MenuList(MenuItemType::Fixed, "Network", {}), globalQuit(globalQuit), globalDirty(globalDirty)
+Menu::Menu(const int &globalQuit, int &globalDirty) : MenuList(MenuItemType::Fixed, TR("Network", "Réseau"), {}), globalQuit(globalQuit), globalDirty(globalDirty)
 {
-    toggleItem = new MenuItem(ListItemType::Generic, "WiFi", "Enable/disable WiFi", {false, true}, {"Off", "On"},
+    toggleItem = new MenuItem(ListItemType::Generic, "WiFi", TR("Enable/disable WiFi", "Activer ou désactiver le Wi-Fi"), {false, true}, {TR("Off", "Désactivé"), TR("On", "Activé")},
                               std::bind(&Menu::getWifToggleState, this),
                               std::bind(&Menu::setWifiToggleState, this, std::placeholders::_1),
                               std::bind(&Menu::resetWifiToggleState, this));
-    diagItem = new MenuItem(ListItemType::Generic, "WiFi diagnostics", "Enable/disable WiFi logging", {false, true}, {"Off", "On"},
+    diagItem = new MenuItem(ListItemType::Generic, TR("WiFi diagnostics", "Diagnostic Wi-Fi"), TR("Enable/disable WiFi logging", "Activer ou désactiver le journal Wi-Fi"), {false, true}, {TR("Off", "Désactivé"), TR("On", "Activé")},
                               std::bind(&Menu::getWifDiagnosticsState, this),
                               std::bind(&Menu::setWifiDiagnosticsState, this, std::placeholders::_1),
                               std::bind(&Menu::resetWifiDiagnosticsState, this));
@@ -60,7 +61,7 @@ std::any Menu::getWifToggleState() const
 void Menu::setWifiToggleState(const std::any &on)
 {
     auto state = std::any_cast<bool>(on);
-    ScopedOverlay overlay(state ? "Enabling WiFi..." : "Disabling WiFi...");
+    ScopedOverlay overlay(state ? TR("Enabling WiFi...", "Activation du Wi-Fi...") : TR("Disabling WiFi...", "Désactivation du Wi-Fi..."));
     WIFI_enable(state);
 }
 
@@ -155,12 +156,12 @@ void Menu::updater()
                         if (connected)
                             options = new MenuList(MenuItemType::List, "Options",
                                                 {
-                                                    new MenuItem{ListItemType::Button, "Disconnect", "Disconnect from this network.",
+                                                    new MenuItem{ListItemType::Button, TR("Disconnect", "Déconnecter"), TR("Disconnect from this network.", "Se déconnecter de ce réseau."),
                                                                     [&](AbstractMenuItem &item) -> InputReactionHint
                                                                     { WIFI_disconnect(); selectionDirty = true; return Exit; }},
                                                     new ForgetItem(r, selectionDirty)
                                                 });
-                        else 
+                        else
                         if (hasCredentials)
                             options = new MenuList(MenuItemType::List, "Options", { new ConnectKnownItem(r, selectionDirty), new ForgetItem(r, selectionDirty) });
                         else
@@ -197,7 +198,7 @@ void Menu::updater()
         if (selectionDirty)
         {
             MenuList::performLayout((SDL_Rect){0, 0, FIXED_WIDTH, FIXED_HEIGHT});
-            selectionDirty = false;        
+            selectionDirty = false;
         }
 
         std::this_thread::sleep_for(std::chrono::seconds(pollSecs));
@@ -205,29 +206,29 @@ void Menu::updater()
 }
 
 ConnectKnownItem::ConnectKnownItem(WIFI_network n, bool& dirty)
-    : MenuItem(ListItemType::Button, "Connect", "Connect to this network.", [&](AbstractMenuItem &item) -> InputReactionHint{
-        ScopedOverlay overlay("Connecting...");
-        WIFI_connect(net.ssid, net.security); 
+    : MenuItem(ListItemType::Button, TR("Connect", "Connecter"), TR("Connect to this network.", "Se connecter à ce réseau."), [&](AbstractMenuItem &item) -> InputReactionHint{
+        ScopedOverlay overlay(TR("Connecting...", "Connexion..."));
+        WIFI_connect(net.ssid, net.security);
         dirty = true;
         return Exit;
     }), net(n)
 {}
 
 ConnectNewItem::ConnectNewItem(WIFI_network n, bool& dirty)
-    : MenuItem(ListItemType::Button, "Enter WiFi passcode", "Connect to this network.", DeferToSubmenu, new KeyboardPrompt("Enter Wifi passcode", 
+    : MenuItem(ListItemType::Button, TR("Enter WiFi passcode", "Saisir le mot de passe Wi-Fi"), TR("Connect to this network.", "Se connecter à ce réseau."), DeferToSubmenu, new KeyboardPrompt(TR("Enter Wifi passcode", "Saisir le mot de passe Wi-Fi"),
         [&](AbstractMenuItem &item) -> InputReactionHint {
-            ScopedOverlay overlay("Connecting...");
-            WIFI_connectPass(net.ssid, net.security, item.getName().c_str()); 
+            ScopedOverlay overlay(TR("Connecting...", "Connexion..."));
+            WIFI_connectPass(net.ssid, net.security, item.getName().c_str());
             dirty = true;
-            return Exit; 
+            return Exit;
         })), net(n)
 {}
 
 ForgetItem::ForgetItem(WIFI_network n, bool& dirty)
-    : MenuItem(ListItemType::Button, "Forget", "Removes credentials for this network.",
-        [&](AbstractMenuItem &item) -> InputReactionHint { 
-            WIFI_forget(net.ssid, net.security); 
-            dirty = true; 
+    : MenuItem(ListItemType::Button, TR("Forget", "Oublier"), TR("Removes credentials for this network.", "Supprimer les identifiants de ce réseau."),
+        [&](AbstractMenuItem &item) -> InputReactionHint {
+            WIFI_forget(net.ssid, net.security);
+            dirty = true;
             return Exit;
         }), net(n)
 {}

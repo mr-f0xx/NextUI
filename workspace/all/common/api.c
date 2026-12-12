@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "defines.h"
 #include "api.h"
 
@@ -1022,12 +1023,27 @@ int GFX_truncateText(TTF_Font *font, const char *in_name, char *out_name, int ma
 	TTF_SizeUTF8(font, out_name, &text_width, NULL);
 	text_width += padding;
 
-	while (text_width > max_width)
+	if (text_width > max_width)
 	{
-		int len = strlen(out_name);
-		strcpy(&out_name[len - 4], "...\0");
-		TTF_SizeUTF8(font, out_name, &text_width, NULL);
-		text_width += padding;
+		/* Remove complete UTF-8 code points; byte-wise truncation corrupts accents. */
+		size_t len = strlen(out_name);
+		const size_t original_len = len;
+		while (len > 0)
+		{
+			--len;
+			while (len > 0 && ((unsigned char)out_name[len] & 0xc0) == 0x80)
+				--len;
+			/* The caller may copy the result back into the original buffer. */
+			if (original_len - len < 3) continue;
+			strcpy(out_name + len, "...");
+			TTF_SizeUTF8(font, out_name, &text_width, NULL);
+			text_width += padding;
+			if (text_width <= max_width) break;
+		}
+		if (text_width > max_width) {
+			out_name[0] = '\0';
+			text_width = padding;
+		}
 	}
 
 	return text_width;
@@ -2505,6 +2521,29 @@ void GFX_blitHardwareHints(SDL_Surface *dst, int show_setting)
 		GFX_blitButtonGroup((char *[]){"MNU", "BRGHT", "SEL", "CLTMP", NULL}, 0, dst, 0);
 }
 
+/* Hints are UI verbs; translate before measuring as well as drawing. */
+static char *translatedHint(char *hint)
+{
+    if (!hint || CFG_getLanguage() != 1) return hint;
+    static const struct { const char *en, *fr; } hints[] = {
+        {"SCROLL", "DÉFILER"}, {"SET", "RÉGLER"}, {"12 HOUR", "12 HEURES"},
+        {"24 HOUR", "24 HEURES"}, {"Select light", "Choisir la LED"}, {"BACK", "RETOUR"}, {"OPEN", "OUVRIR"}, {"OKAY", "OK"},
+        {"SLEEP", "VEILLE"}, {"RESUME", "REPRENDRE"}, {"REMOVE", "RETIRER"},
+        {"SELECT", "CHOISIR"}, {"CONFIRM", "VALIDER"}, {"CANCEL", "ANNULER"},
+        {"EXIT", "QUITTER"}, {"ENTER", "ENTRÉE"}, {"APPLY", "APPLIQUER"},
+        {"FINE", "FIN"}, {"COARSE", "LARGE"}, {"SAVE", "SAUVER"}, {"LOAD", "CHARGER"}, {"RESET", "RÉINITIALISER"},
+        {"CHANGE", "MODIFIER"}, {"CLEAR", "EFFACER"}, {"DONE", "TERMINÉ"},
+        {"EDIT", "MODIFIER"}, {"DELETE", "SUPPRIMER"}, {"CLOSE", "FERMER"},
+        {"MUTE", "MASQUER"}, {"UNMUTE", "AFFICHER"},
+        {"SHOW ALL", "TOUT VOIR"}, {"SHOW LOCKED", "VERROUILLÉS"},
+        {"BRIGHTNESS", "LUMINOSITÉ"}, {"COLOR TEMP", "TEMP. COULEUR"},
+        {"BRGHT", "LUM."}, {"CLTMP", "TEMP."},
+    };
+    for (size_t i = 0; i < sizeof(hints) / sizeof(hints[0]); ++i)
+        if (!strcmp(hint, hints[i].en)) return (char *)hints[i].fr;
+    return hint;
+}
+
 int GFX_blitButtonGroup(char **pairs, int primary, SDL_Surface *dst, int align_right)
 {
 	int ox;
@@ -2533,7 +2572,7 @@ int GFX_blitButtonGroup(char **pairs, int primary, SDL_Surface *dst, int align_r
 			continue; // space saving
 
 		button = pairs[i * 2];
-		hint = pairs[i * 2 + 1];
+		hint = translatedHint(pairs[i * 2 + 1]);
 		w = GFX_getButtonWidth(hint, button);
 		hints[h].hint = hint;
 		hints[h].button = button;

@@ -260,6 +260,7 @@ bool environment_callback(unsigned cmd, void *data) { // copied from picoarch in
 		if (options && options->us) {
 			OptionList_reset();
 			OptionList_init(options->us);
+			if (CFG_getLanguage() == 1 && options->local) OptionList_applyLocal(options->local);
 			Config_readOptions();
 		}
 		break;
@@ -340,6 +341,7 @@ bool environment_callback(unsigned cmd, void *data) { // copied from picoarch in
 			if (intl && intl->us) {
 				OptionList_reset();
 				OptionList_v2_init(intl->us);
+				if (CFG_getLanguage() == 1 && intl->local) OptionList_v2_applyLocal(intl->local);
 				Config_readOptions();
 			}
 		}

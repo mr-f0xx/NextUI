@@ -5,6 +5,7 @@
 #include "ra_consoles.h"
 #include "chd_reader.h"
 #include "config.h"
+#include "i18n.h"
 #include "http.h"
 #include "notification.h"
 #include "ra_badges.h"
@@ -927,7 +928,7 @@ static void ra_show_game_summary(rc_client_t* client, const rc_client_game_t* ga
 	}
 	
 	char message[NOTIFICATION_MAX_MESSAGE];
-	snprintf(message, sizeof(message), "%s - %u/%u achievements",
+	snprintf(message, sizeof(message), TR("%s - %u/%u achievements", "%s - %u/%u succès"),
 	         game->title, display_unlocked, display_total);
 	Notification_push(NOTIFICATION_ACHIEVEMENT, message, NULL);
 }
@@ -1288,7 +1289,7 @@ static void ra_event_handler(const rc_client_event_t* event, rc_client_t* client
 			RA_LOG_DEBUG("Skipping hidden achievement notification\n");
 			break;
 		}
-		snprintf(message, sizeof(message), "Achievement Unlocked: %s",
+		snprintf(message, sizeof(message), TR("Achievement Unlocked: %s", "Succès débloqué : %s"),
 		         event->achievement->title);
 		// Get the unlocked badge icon (not locked)
 		badge_icon = RA_Badges_getNotificationSize(event->achievement->badge_name, false);
@@ -1371,7 +1372,7 @@ static void ra_event_handler(const rc_client_event_t* event, rc_client_t* client
 		break;
 		
 	case RC_CLIENT_EVENT_LEADERBOARD_STARTED:
-		snprintf(message, sizeof(message), "Leaderboard: %s",
+		snprintf(message, sizeof(message), TR("Leaderboard: %s", "Classement : %s"),
 		         event->leaderboard->title);
 		Notification_push(NOTIFICATION_ACHIEVEMENT, message, NULL);
 		RA_LOG_INFO("Leaderboard started: %s\n", event->leaderboard->title);
@@ -1382,7 +1383,7 @@ static void ra_event_handler(const rc_client_event_t* event, rc_client_t* client
 		break;
 		
 	case RC_CLIENT_EVENT_LEADERBOARD_SUBMITTED:
-		snprintf(message, sizeof(message), "Submitted %s to %s",
+		snprintf(message, sizeof(message), TR("Submitted %s to %s", "Score %s envoyé à %s"),
 		         event->leaderboard->tracker_value, event->leaderboard->title);
 		Notification_push(NOTIFICATION_ACHIEVEMENT, message, NULL);
 		RA_LOG_INFO("Leaderboard submitted: %s - %s\n",
@@ -1390,7 +1391,7 @@ static void ra_event_handler(const rc_client_event_t* event, rc_client_t* client
 		break;
 		
 	case RC_CLIENT_EVENT_GAME_COMPLETED:
-		Notification_push(NOTIFICATION_ACHIEVEMENT, "Game Mastered!", NULL);
+		Notification_push(NOTIFICATION_ACHIEVEMENT, TR("Game Mastered!", "Jeu maîtrisé !"), NULL);
 		RA_LOG_INFO("Game mastered!\n");
 		break;
 		
@@ -1402,7 +1403,7 @@ static void ra_event_handler(const rc_client_event_t* event, rc_client_t* client
 		RA_LOG_ERROR("Server error: %s\n",
 		       event->server_error ? event->server_error->error_message : "unknown");
 		// Show notification for server errors
-		snprintf(message, sizeof(message), "RA Server Error: %s",
+		snprintf(message, sizeof(message), TR("RA Server Error: %s", "Erreur du serveur RA : %s"),
 		         event->server_error ? event->server_error->error_message : "unknown");
 		Notification_push(NOTIFICATION_ACHIEVEMENT, message, NULL);
 		break;
@@ -1505,14 +1506,14 @@ static void ra_login_callback(int result, const char* error_message,
 			if (ra_login_retry.count == 1 && !ra_login_retry.notified_connecting) {
 				ra_login_retry.notified_connecting = true;
 				Notification_push(NOTIFICATION_ACHIEVEMENT, 
-				                  "Connecting to RetroAchievements...", NULL);
+				                  TR("Connecting to RetroAchievements...", "Connexion à RetroAchievements..."), NULL);
 			}
 		} else {
 			// All retries exhausted — transition to FAILED
 			ra_login_state = LOGIN_FAILED;
 			RA_LOG_ERROR("All login retries exhausted\n");
 			Notification_push(NOTIFICATION_ACHIEVEMENT, 
-			                  "RetroAchievements: Connection failed", NULL);
+			                  TR("RetroAchievements: Connection failed", "RetroAchievements : échec de connexion"), NULL);
 			ra_reset_login_retry();
 			if (ra_game_state == GAME_PENDING_LOGIN) {
 				ra_game_state = GAME_NONE;
@@ -1619,7 +1620,7 @@ static int ra_sync_thread_func(void* data) {
 	// Show sync progress in top-left (same area as badge download notifications)
 	if (display_count > 0) {
 		char msg[NOTIFICATION_MAX_MESSAGE];
-		snprintf(msg, sizeof(msg), "Syncing %u offline achievement%s...",
+		snprintf(msg, sizeof(msg), TR("Syncing %u offline achievement%s...", "Synchronisation de %u succès hors ligne%s..."),
 		         display_count, display_count == 1 ? "" : "s");
 		Notification_setProgressIndicatorPersistent(true);
 		Notification_showProgressIndicator(msg, "", NULL);
@@ -1678,13 +1679,13 @@ static int ra_sync_thread_func(void* data) {
 	{
 		char msg[NOTIFICATION_MAX_MESSAGE];
 		if (result.failed > 0) {
-			snprintf(msg, sizeof(msg), "Sync incomplete: %u synced, will retry later",
+			snprintf(msg, sizeof(msg), TR("Sync incomplete: %u synced, will retry later", "Synchronisation incomplète : %u envoyés, nouvel essai plus tard"),
 			         result.synced);
 		} else if (result.synced > 0) {
-			snprintf(msg, sizeof(msg), "Synced %u offline achievement%s",
+			snprintf(msg, sizeof(msg), TR("Synced %u offline achievement%s", "%u succès hors ligne synchronisé%s"),
 			         result.synced, result.synced == 1 ? "" : "s");
 		} else if (result.skipped > 0) {
-			snprintf(msg, sizeof(msg), "Sync: %u achievement%s skipped",
+			snprintf(msg, sizeof(msg), TR("Sync: %u achievement%s skipped", "Synchronisation : %u succès ignoré%s"),
 			         result.skipped, result.skipped == 1 ? "" : "s");
 		}
 		if (result.synced > 0 || result.failed > 0 || result.skipped > 0) {
@@ -2012,7 +2013,7 @@ static void ra_game_loaded_callback(int result, const char* error_message,
 		} else {
 			RA_LOG_WARN("Game not recognized by RetroAchievements\n");
 			Notification_push(NOTIFICATION_ACHIEVEMENT,
-			                  "No achievements found for this game", NULL);
+			                  TR("No achievements found for this game", "Aucun succès trouvé pour ce jeu"), NULL);
 		}
 	} else {
 		RA_LOG_ERROR("Game load failed: %s\n", error_message ? error_message : "unknown error");
@@ -2028,7 +2029,7 @@ static void ra_game_loaded_callback(int result, const char* error_message,
 			ra_game_state = GAME_NONE;
 			ra_clear_pending_game();
 			Notification_push(NOTIFICATION_ACHIEVEMENT,
-			                  "No achievements found for this game", NULL);
+			                  TR("No achievements found for this game", "Aucun succès trouvé pour ce jeu"), NULL);
 		}
 	}
 }

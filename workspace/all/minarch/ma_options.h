@@ -9,6 +9,8 @@ void  Option_setValue(Option *item, const char *value);
 // OptionList initialization (called from environment_callback)
 void OptionList_init(const struct retro_core_option_definition *defs);
 void OptionList_v2_init(const struct retro_core_options_v2 *opt_defs);
+void OptionList_applyLocal(const struct retro_core_option_definition *local);
+void OptionList_v2_applyLocal(const struct retro_core_options_v2 *local);
 void OptionList_vars(const struct retro_variable *vars);
 void OptionList_reset(void);
 

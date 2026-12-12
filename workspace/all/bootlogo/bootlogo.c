@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include <stdio.h>
 #include <unistd.h>
 #include <stdbool.h>
@@ -252,7 +253,7 @@ int main(int argc, char *argv[])
             else {
                 // surface the reason on-screen so it can be diagnosed without pulling logs
                 char msg[MAX_PATH + 32];
-                snprintf(msg, sizeof(msg), "No presets found in\n%s", basepath);
+                snprintf(msg, sizeof(msg), TR("No presets found in\n%s", "Aucun préréglage dans\n%s"), basepath);
                 GFX_blitMessage(font.small, msg, screen, NULL);
             }
 

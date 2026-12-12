@@ -113,7 +113,7 @@ void OptionList_v2_init(const struct retro_core_options_v2 *opt_defs) {
 	struct retro_core_option_v2_definition *defs = opt_defs->definitions;
 
 	int cat_count = 0;
-	while (cats[cat_count].key) cat_count++;
+	while (cats && cats[cat_count].key) cat_count++;
 
 	int count = 0;
 	while (defs[count].key) count++;
@@ -187,6 +187,76 @@ void OptionList_v2_init(const struct retro_core_options_v2 *opt_defs) {
 		}
 	}
 	// fflush(stdout);
+}
+
+/* Overlay only display strings from a core's localized definitions. The US
+ * definitions remain authoritative for keys, raw values, defaults and order. */
+static void localized_string(char **destination, const char *source) {
+    if (!source || !*source) return;
+    char *copy = strdup(source);
+    if (!copy) return;
+    free(*destination);
+    *destination = copy;
+}
+
+static void localized_option(Option *item, const char *name, const char *info,
+                             const struct retro_core_option_value *values) {
+    if (!item) return;
+    localized_string(&item->name, name);
+    if (info && *info) {
+        char *short_info = strdup(info);
+        char *full_info = strdup(info);
+        if (short_info && full_info) {
+            GFX_wrapText(font.tiny, short_info, DEVICE_WIDTH - SCALE1(2*PADDING), 2);
+            GFX_wrapText(font.medium, full_info, DEVICE_WIDTH - SCALE1(2*PADDING), 16);
+            free(item->desc);
+            free(item->full);
+            item->desc = short_info;
+            item->full = full_info;
+        } else {
+            free(short_info);
+            free(full_info);
+        }
+    }
+    for (int j = 0; j < RETRO_NUM_CORE_OPTION_VALUES_MAX && values[j].value; ++j) {
+        if (!values[j].label || !*values[j].label) continue;
+        for (int k = 0; k < item->count; ++k) {
+            if (strcmp(item->values[k], values[j].value)) continue;
+            char *copy = strdup(values[j].label);
+            if (!copy) break;
+            if (item->labels[k] != item->values[k]) free(item->labels[k]);
+            item->labels[k] = copy;
+            break;
+        }
+    }
+}
+
+void OptionList_applyLocal(const struct retro_core_option_definition *local) {
+    if (!local) return;
+    for (; local->key; ++local) {
+        Option *item = OptionList_getOption(&config.core, local->key);
+        localized_option(item, local->desc, local->info, local->values);
+    }
+}
+
+void OptionList_v2_applyLocal(const struct retro_core_options_v2 *local) {
+    if (!local) return;
+    if (local->categories && config.core.categories) {
+        for (const struct retro_core_option_v2_category *cat = local->categories; cat->key; ++cat) {
+            for (OptionCategory *item = config.core.categories; item->key; ++item) {
+                if (strcmp(item->key, cat->key)) continue;
+                localized_string(&item->desc, cat->desc);
+                localized_string(&item->info, cat->info);
+                break;
+            }
+        }
+    }
+    if (!local->definitions) return;
+    for (const struct retro_core_option_v2_definition *def = local->definitions; def->key; ++def) {
+        Option *item = OptionList_getOption(&config.core, def->key);
+        const char *name = def->desc_categorized && *def->desc_categorized ? def->desc_categorized : def->desc;
+        localized_option(item, name, def->info, def->values);
+    }
 }
 
 void OptionList_vars(const struct retro_variable *vars) {

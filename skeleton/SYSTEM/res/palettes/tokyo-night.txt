@@ -1,0 +1,9 @@
+version=1
+name=Tokyo Night
+color1=0x7AA2F7FF
+color2=0x24283BFF
+color3=0x414868FF
+color4=0xC0CAF5FF
+color5=0x1A1B26FF
+color6=0xA9B1D6FF
+color7=0x1A1B26FF

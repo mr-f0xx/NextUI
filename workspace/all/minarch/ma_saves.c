@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +15,7 @@
 #endif
 
 #include "ma_saves.h"
+#include "ma_menu.h"
 
 ///////////////////////////////////////
 
@@ -201,7 +203,7 @@ int State_read(void) { // from picoarch
 	// Block load states in RetroAchievements hardcore mode
 	if (RA_isHardcoreModeActive()) {
 		LOG_info("State load blocked - hardcore mode active\n");
-		Notification_push(NOTIFICATION_ACHIEVEMENT, "Load states disabled in Hardcore mode", NULL);
+		Notification_push(NOTIFICATION_ACHIEVEMENT, TR("Load states disabled in Hardcore mode", "Chargement des états désactivé en mode Hardcore"), NULL);
 		return 0;
 	}
 
@@ -211,7 +213,11 @@ int State_read(void) { // from picoarch
 
 	int was_ff = fast_forward;
 	fast_forward = 0;
-
+#ifdef HAS_SRM
+	rzipstream_t *state_rzfile = NULL;
+#else
+	FILE *state_file = NULL;
+#endif
 	void *state = calloc(1, state_size);
 	if (!state) {
 		LOG_error("Couldn't allocate memory for state\n");
@@ -224,8 +230,6 @@ int State_read(void) { // from picoarch
 	uint8_t rastate_header[RASTATE_HEADER_SIZE] = {0};
 
 #ifdef HAS_SRM
-	rzipstream_t *state_rzfile = NULL;
-
 	state_rzfile = rzipstream_open(filename, RETRO_VFS_FILE_ACCESS_READ);
 	if(!state_rzfile) {
 	  if (state_slot!=8) { // st8 is a default state in MiniUI and may not exist, that's okay
@@ -262,7 +266,7 @@ error:
 	if (state) free(state);
 	if (state_rzfile) rzipstream_close(state_rzfile);
 #else
-	FILE *state_file = fopen(filename, "r");
+	state_file = fopen(filename, "rb");
 	if (!state_file) {
 		if (state_slot!=8) { // st8 is a default state in MiniUI and may not exist, that's okay
 			LOG_error("Error opening state file: %s (%s)\n", filename, strerror(errno));
@@ -301,86 +305,98 @@ error:
 	return success;
 }
 
-int State_write(void) { // from picoarch
-	// Block save states in RetroAchievements hardcore mode
+int State_write(void) {
 	if (RA_isHardcoreModeActive()) {
 		LOG_info("State save blocked - hardcore mode active\n");
-		Notification_push(NOTIFICATION_ACHIEVEMENT, "Save states disabled in Hardcore mode", NULL);
+		Notification_push(NOTIFICATION_ACHIEVEMENT, TR("Save states disabled in Hardcore mode", "Sauvegarde des états désactivée en mode Hardcore"), NULL);
 		return 0;
 	}
 
-	int success = 0;
 	size_t state_size = core.serialize_size();
 	if (!state_size) return 0;
-
 	int was_ff = fast_forward;
 	fast_forward = 0;
-
+	int success = 0;
 	void *state = calloc(1, state_size);
-	if (!state) {
-		LOG_error("Couldn't allocate memory for state\n");
-		goto error;
-	}
-
-	if (!core.serialize(state, state_size)) {
-		LOG_error("Error serializing save state\n");
-		goto error;
-	}
-
-	char filename[MAX_PATH];
+	char filename[MAX_PATH], temporary[MAX_PATH + 32];
+	temporary[0] = '\0';
+	if (!state || !core.serialize(state, state_size)) goto done;
 	State_getPath(filename);
+	if (snprintf(temporary, sizeof(temporary), "%s.tmp", filename) >= (int)sizeof(temporary)) {
+		temporary[0] = '\0';
+		goto done;
+	}
 #ifdef HAS_SRM
-	if (CFG_getStateFormat() == STATE_FORMAT_SRM || CFG_getStateFormat() == STATE_FORMAT_SRM_EXTRADOT) {
-		if(!rzipstream_write_file(filename, state, state_size)) {
-			LOG_error("rzipstream: Error writing state data to file: %s\n", filename);
-			goto error;
-		}
-		success = 1;
-	}
-	else {
-		if(!filestream_write_file(filename, state, state_size)) {
-			LOG_error("filestream: Error writing state data to file: %s\n", filename);
-			goto error;
-		}
-		success = 1;
-	}
-
-error:
-	if (state) free(state);
+	if (CFG_getStateFormat() == STATE_FORMAT_SRM || CFG_getStateFormat() == STATE_FORMAT_SRM_EXTRADOT)
+		success = rzipstream_write_file(temporary, state, state_size);
+	else
+		success = filestream_write_file(temporary, state, state_size);
 #else
-	FILE *state_file = fopen(filename, "w");
-	if (!state_file) {
-		LOG_error("Error opening state file: %s (%s)\n", filename, strerror(errno));
-		goto error;
+	FILE *file = fopen(temporary, "wb");
+	if (file) {
+		success = fwrite(state, 1, state_size, file) == state_size;
+		if (fclose(file) != 0) success = 0;
 	}
-	if (state_size != fwrite(state, 1, state_size, state_file)) {
-		LOG_error("Error writing state data to file: %s (%s)\n", filename, strerror(errno));
-		goto error;
-	}
-	success = 1;
-	error:
-	if (state) free(state);
-	if (state_file) fclose(state_file);
 #endif
-
-	sync();
+	/* Only replace an existing state after the new file was written successfully. */
+	if (success && rename(temporary, filename) != 0) success = 0;
+	if (!success) unlink(temporary);
+	done:
+	free(state);
+	if (success) sync();
 	fast_forward = was_ff;
 	return success;
 }
 
-void State_autosave(void) {
+int State_autosave(void) {
 	int last_state_slot = state_slot;
 	state_slot = AUTO_RESUME_SLOT;
-	State_write();
+	int success = State_write();
 	state_slot = last_state_slot;
+	return success;
 }
+
+/* Slots 0-7 are manual; slot 9 is the automatic state. Slot 8 is a
+ * bundled default state and must not be treated as a user save. */
+int State_findLatest(void) {
+	int original = state_slot;
+	int newest = -1;
+	time_t latest = 0;
+	long latest_ns = 0;
+	for (int slot = 0; slot <= AUTO_RESUME_SLOT; ++slot) {
+		if (slot == 8) continue;
+		state_slot = slot;
+		char filename[MAX_PATH];
+		struct stat st;
+		State_getPath(filename);
+		if (stat(filename, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) continue;
+#if defined(__APPLE__)
+		long ns = st.st_mtimespec.tv_nsec;
+#else
+		long ns = st.st_mtim.tv_nsec;
+#endif
+		if (newest < 0 || st.st_mtime > latest || (st.st_mtime == latest && ns > latest_ns)) {
+			newest = slot;
+			latest = st.st_mtime;
+			latest_ns = ns;
+		}
+	}
+	state_slot = original;
+	return newest;
+}
+
 void State_resume(void) {
 	if (!exists(RESUME_SLOT_PATH)) return;
 
 	int last_state_slot = state_slot;
 	state_slot = getInt(RESUME_SLOT_PATH);
 	unlink(RESUME_SLOT_PATH);
-	State_read();
+	if (state_slot == 8 && CFG_getAutoState() && !RA_isHardcoreModeActive()) {
+		int latest = State_findLatest();
+		if (latest >= 0) state_slot = latest;
+	}
+	Menu_restoreDiscForSlot(state_slot);
+	int loaded = State_read();
 	state_slot = last_state_slot;
-	Rewind_on_state_change();
+	if (loaded) Rewind_on_state_change();
 }

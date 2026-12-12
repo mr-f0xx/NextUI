@@ -1,0 +1,9 @@
+version=1
+name=Gruvbox
+color1=0xFABD2FFF
+color2=0x3C3836FF
+color3=0x504945FF
+color4=0xEBDBB2FF
+color5=0x282828FF
+color6=0xBDAE93FF
+color7=0x282828FF

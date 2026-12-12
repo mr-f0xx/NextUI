@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -182,7 +183,11 @@ void Menu_init(void) {
 	// always sanitized/outer name, to keep main UI from having to inspect archives
 	sprintf(menu.slot_path, "%s/%s.txt", menu.minui_dir, game.name);
 	
-	if (simple_mode) menu.items[ITEM_OPTS] = "Reset";
+	menu.items[ITEM_CONT] = TR("Continue", "Continuer");
+	menu.items[ITEM_SAVE] = TR("Save", "Sauvegarder");
+	menu.items[ITEM_LOAD] = TR("Load", "Charger");
+	menu.items[ITEM_OPTS] = simple_mode ? TR("Reset", "Réinitialiser") : TR("Options", "Options");
+	menu.items[ITEM_QUIT] = TR("Quit", "Quitter");
 	
 	if (game.m3u_path[0]) {
 		char* tmp;
@@ -221,12 +226,46 @@ void Menu_init(void) {
 void Menu_quit(void) {
 	SDL_FreeSurface(menu.overlay);
 }
-void Menu_beforeSleep() {
+int Menu_saveAutoState(void) {
+	if (!State_autosave()) return 0;
+	if (menu.total_discs) {
+		char disc_file[MAX_PATH];
+		if (snprintf(disc_file, sizeof(disc_file), "%s/%s.%d.txt", menu.minui_dir, game.name, AUTO_RESUME_SLOT) < (int)sizeof(disc_file)) {
+			unlink(disc_file);
+			if (prefixMatch(menu.base_path, game.path)) putFile(disc_file, game.path + strlen(menu.base_path));
+		}
+	}
+	return 1;
+}
+
+void Menu_restoreDiscForSlot(int slot) {
+	if (!menu.total_discs || slot < 0 || slot > AUTO_RESUME_SLOT) return;
+	char disc_file[MAX_PATH], disc_name[MAX_PATH], disc_path[MAX_PATH];
+	if (snprintf(disc_file, sizeof(disc_file), "%s/%s.%d.txt", menu.minui_dir, game.name, slot) >= (int)sizeof(disc_file) || !exists(disc_file)) return;
+	getFile(disc_file, disc_name, sizeof(disc_name));
+	if (disc_name[0] == '/') {
+		if (snprintf(disc_path, sizeof(disc_path), "%s", disc_name) >= (int)sizeof(disc_path)) return;
+	} else if (snprintf(disc_path, sizeof(disc_path), "%s%s", menu.base_path, disc_name) >= (int)sizeof(disc_path)) return;
+	/* Only switch to an existing member of the active playlist. */
+	for (int i = 0; i < menu.total_discs; ++i) {
+		if (!exactMatch(menu.disc_paths[i], disc_path) || !exists(disc_path)) continue;
+		if (!exactMatch(game.path, disc_path)) Game_changeDisc(disc_path);
+		menu.disc = i;
+		return;
+	}
+}
+
+static void Menu_prepareSleep(int force_resume) {
 	SRAM_write();
 	RTC_write();
-	State_autosave();
-	putFile(AUTO_RESUME_PATH, game.path + strlen(SDCARD_PATH));
+	int saved = Menu_saveAutoState();
+	if (saved && (force_resume || CFG_getQuickResume()) && prefixMatch(SDCARD_PATH, game.path)) {
+		putFile(AUTO_RESUME_PATH, game.path + strlen(SDCARD_PATH));
+		sync();
+	} else unlink(AUTO_RESUME_PATH);
 }
+void Menu_beforeSleep(void) { Menu_prepareSleep(0); }
+void Menu_prepareForRestart(void) { Menu_prepareSleep(1); }
 void Menu_afterSleep() {
 	unlink(AUTO_RESUME_PATH);
 	setOverclock(overclock);
@@ -415,7 +454,7 @@ static int OptionAchievements_showDetail(MenuList* list, int i) {
 			if (ach->unlocked && ach->unlock_time > 0) {
 				struct tm* tm_info = localtime(&ach->unlock_time);
 				char time_buf[64];
-				strftime(time_buf, sizeof(time_buf), "Unlocked %B %d %Y, %I:%M%p", tm_info);
+				strftime(time_buf, sizeof(time_buf), TR("Unlocked %B %d %Y, %I:%M%p", "Débloqué le %d/%m/%Y à %H:%M"), tm_info);
 				SDL_Surface* time_text = TTF_RenderUTF8_Blended(font.tiny, time_buf, COLOR_LIGHT_TEXT);
 				SDL_BlitSurface(time_text, NULL, screen, &(SDL_Rect){
 					center_x - time_text->w / 2, content_y
@@ -424,7 +463,7 @@ static int OptionAchievements_showDetail(MenuList* list, int i) {
 				SDL_FreeSurface(time_text);
 			} else if (ach->measured_progress[0]) {
 				char progress_buf[64];
-				snprintf(progress_buf, sizeof(progress_buf), "Progress: %s", ach->measured_progress);
+				snprintf(progress_buf, sizeof(progress_buf), TR("Progress: %s", "Progression : %s"), ach->measured_progress);
 				SDL_Surface* progress_text = TTF_RenderUTF8_Blended(font.tiny, progress_buf, COLOR_LIGHT_TEXT);
 				SDL_BlitSurface(progress_text, NULL, screen, &(SDL_Rect){
 					center_x - progress_text->w / 2, content_y
@@ -435,7 +474,7 @@ static int OptionAchievements_showDetail(MenuList* list, int i) {
 			
 			// Offline pending indicator
 			if (is_offline_pending) {
-				SDL_Surface* offline_text = TTF_RenderUTF8_Blended(font.tiny, "Unlocked offline - pending sync", COLOR_LIGHT_TEXT);
+				SDL_Surface* offline_text = TTF_RenderUTF8_Blended(font.tiny, TR("Unlocked offline - pending sync", "Débloqué hors ligne - synchronisation en attente"), COLOR_LIGHT_TEXT);
 				int wifi_size = SCALE1(12);
 				int total_w = wifi_size + SCALE1(4) + offline_text->w;
 				int icon_x = center_x - total_w / 2;
@@ -453,7 +492,7 @@ static int OptionAchievements_showDetail(MenuList* list, int i) {
 			// Unlock rate/rarity (smaller font, gray)
 			if (ach->rarity > 0) {
 				char rarity_buf[32];
-				snprintf(rarity_buf, sizeof(rarity_buf), "%.2f%% unlock rate", ach->rarity);
+				snprintf(rarity_buf, sizeof(rarity_buf), TR("%.2f%% unlock rate", "%.2f%% de déblocage"), ach->rarity);
 				SDL_Surface* rarity_text = TTF_RenderUTF8_Blended(font.tiny, rarity_buf, COLOR_LIGHT_TEXT);
 				SDL_BlitSurface(rarity_text, NULL, screen, &(SDL_Rect){
 					center_x - rarity_text->w / 2, content_y
@@ -466,13 +505,13 @@ static int OptionAchievements_showDetail(MenuList* list, int i) {
 			const char* type_str = NULL;
 			switch (ach->type) {
 				case RC_CLIENT_ACHIEVEMENT_TYPE_MISSABLE:
-					type_str = "[Missable]";
+					type_str = TR("[Missable]", "[Manquable]");
 					break;
 				case RC_CLIENT_ACHIEVEMENT_TYPE_PROGRESSION:
-					type_str = "[Progression]";
+					type_str = TR("[Progression]", "[Progression]");
 					break;
 				case RC_CLIENT_ACHIEVEMENT_TYPE_WIN:
-					type_str = "[Win Condition]";
+					type_str = TR("[Win Condition]", "[Victoire]");
 					break;
 				default:
 					break;
@@ -488,7 +527,7 @@ static int OptionAchievements_showDetail(MenuList* list, int i) {
 			
 			// Muted status below other info with gap before title
 			if (is_muted) {
-				SDL_Surface* mute_text = TTF_RenderUTF8_Blended(font.tiny, "Muted - progress notifications silenced", COLOR_LIGHT_TEXT);
+				SDL_Surface* mute_text = TTF_RenderUTF8_Blended(font.tiny, TR("Muted - progress notifications silenced", "Notifications de progression masquées"), COLOR_LIGHT_TEXT);
 				int mute_icon_w = SCALE1(10);
 				int mute_icon_h = SCALE1(12);
 				int total_w = mute_icon_w + SCALE1(4) + mute_text->w;
@@ -521,7 +560,7 @@ static int OptionAchievements_showDetail(MenuList* list, int i) {
 
 static int OptionAchievements_openMenu(MenuList* list, int i) {
 	if (!RA_isGameLoaded()) {
-		Menu_message("No achievements found for this game.\n\nThis ROM may need a compatibility patch\nor may not be a supported version.\n\nVisit retroachievements.org to check\nsupported game files.", (char*[]){"B","BACK", NULL});
+		Menu_message(TR("No achievements found for this game.\n\nThis ROM may need a compatibility patch\nor may not be a supported version.\n\nVisit retroachievements.org to check\nsupported game files.", "Aucun succès trouvé pour ce jeu.\n\nCette ROM nécessite peut-être un correctif\nou n’est pas une version prise en charge.\n\nConsultez retroachievements.org."), (char*[]){"B","BACK", NULL});
 		return MENU_CALLBACK_NOP;
 	}
 
@@ -529,7 +568,7 @@ static int OptionAchievements_openMenu(MenuList* list, int i) {
 	RA_getAchievementSummary(&unlocked, &total);
 
 	if (total == 0) {
-		Menu_message("No achievements available for this game.\n\nThis game may not have achievements yet.\n\nVisit retroachievements.org for details.", (char*[]){"B","BACK", NULL});
+		Menu_message(TR("No achievements available for this game.\n\nThis game may not have achievements yet.\n\nVisit retroachievements.org for details.", "Aucun succès disponible pour ce jeu.\n\nConsultez retroachievements.org\npour plus de détails."), (char*[]){"B","BACK", NULL});
 		return MENU_CALLBACK_NOP;
 	}
 
@@ -550,7 +589,7 @@ static int OptionAchievements_openMenu(MenuList* list, int i) {
 		RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE, RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_PROGRESS);
 
 	if (!ach_menu_list) {
-		Menu_message("Failed to load achievements", (char*[]){"B","BACK", NULL});
+		Menu_message(TR("Failed to load achievements", "Impossible de charger les succès"), (char*[]){"B","BACK", NULL});
 		return MENU_CALLBACK_NOP;
 	}
 
@@ -565,7 +604,7 @@ static int OptionAchievements_openMenu(MenuList* list, int i) {
 		ach_menu_list = NULL;
 		// This can happen with unsupported game versions where pseudo-achievements
 		// are counted in the summary but not available in the achievement list
-		Menu_message("Achievement list not available", (char*[]){"B","BACK", NULL});
+		Menu_message(TR("Achievement list not available", "Liste des succès indisponible"), (char*[]){"B","BACK", NULL});
 		return MENU_CALLBACK_NOP;
 	}
 
@@ -648,7 +687,7 @@ static int OptionAchievements_openMenu(MenuList* list, int i) {
 				ach_menu_list = NULL;
 				ach_menu_achievements = NULL;
 				ach_menu_count = 0;
-				Menu_message("No achievements found", (char*[]){"B","BACK", NULL});
+				Menu_message(TR("No achievements found", "Aucun succès trouvé"), (char*[]){"B","BACK", NULL});
 				return MENU_CALLBACK_NOP;
 			}
 
@@ -747,7 +786,7 @@ static int OptionAchievements_openMenu(MenuList* list, int i) {
 
 			// Status text at top, aligned with hardware pill (not part of centered content)
 			char status_text[64];
-			snprintf(status_text, sizeof(status_text), "%u/%u unlocked", unlocked, total);
+			snprintf(status_text, sizeof(status_text), TR("%u/%u unlocked", "%u/%u débloqués"), unlocked, total);
 			SDL_Surface* status_surface = TTF_RenderUTF8_Blended(font.tiny, status_text, COLOR_WHITE);
 			SDL_BlitSurface(status_surface, NULL, screen, &(SDL_Rect){
 				(screen->w - status_surface->w) / 2,
@@ -965,16 +1004,22 @@ static int save_changes_index = 7;
 
 // Update options menu visibility based on RA enable state
 static void Options_updateVisibility(void) {
+	options_menu.items[0].name = TR("Frontend", "Interface");
+	options_menu.items[1].name = TR("Emulator", "Émulateur");
+	options_menu.items[2].name = TR("Shaders", "Shaders");
+	options_menu.items[3].name = TR("Cheats", "Codes de triche");
+	options_menu.items[4].name = TR("Controls", "Commandes");
+	options_menu.items[5].name = TR("Shortcuts", "Raccourcis");
 	if (CFG_getRAEnable()) {
 		// RA enabled: show Achievements at index 6, Save Changes at index 7
-		options_menu.items[6].name = "Achievements";
+		options_menu.items[6].name = TR("Achievements", "Succès");
 		options_menu.items[6].on_confirm = OptionAchievements_openMenu;
-		options_menu.items[7].name = "Save Changes";
+		options_menu.items[7].name = TR("Save Changes", "Enregistrer");
 		options_menu.items[7].on_confirm = OptionSaveChanges_openMenu;
 		save_changes_index = 7;
 	} else {
 		// RA disabled: hide Achievements, move Save Changes to index 6
-		options_menu.items[6].name = "Save Changes";
+		options_menu.items[6].name = TR("Save Changes", "Enregistrer");
 		options_menu.items[6].desc = NULL;
 		options_menu.items[6].on_confirm = OptionSaveChanges_openMenu;
 		options_menu.items[7].name = NULL;
@@ -1302,7 +1347,7 @@ int Menu_options(MenuList* list) {
 						while ( item->values && item->values[count]) count++;
 						if (item->value >= 0 && item->value < count) {
 							const char *str = item->values[item->value];
-							text = TTF_RenderUTF8_Blended(font.tiny, str ? str : "none", str ? COLOR_WHITE : COLOR_GRAY); // always white
+							text = TTF_RenderUTF8_Blended(font.tiny, str ? str : TR("none", "aucun"), str ? COLOR_WHITE : COLOR_GRAY); // always white
 							if (text) {
 								SDL_BlitSurface(text, NULL, screen, &(SDL_Rect){
 									ox + mw - text->w - SCALE1(OPTION_PADDING),
@@ -1415,7 +1460,7 @@ int Menu_options(MenuList* list) {
 					int count = 0;
 					while ( item->values && item->values[count]) count++;
 					if (item->value >= 0 && item->value < count) {
-						text = TTF_RenderUTF8_Blended(font.tiny, item->values[item->value], COLOR_WHITE); // always white
+						text = TTF_RenderUTF8_Blended(font.tiny, type == MENU_INPUT && item->values == button_labels && item->value == 0 ? TR("NONE", "AUCUN") : item->values[item->value], COLOR_WHITE); // always white
 						SDL_BlitSurface(text, NULL, screen, &(SDL_Rect){
 							ox + mw - text->w - SCALE1(OPTION_PADDING),
 							oy+SCALE1((j*BUTTON_SIZE)+3)
@@ -1685,17 +1730,12 @@ void Menu_screenshot(void) {
 	
 	// Show notification if enabled
 	if (CFG_getNotifyScreenshot()) {
-		Notification_push(NOTIFICATION_SETTING, "Screenshot saved", NULL);
+		Notification_push(NOTIFICATION_SETTING, TR("Screenshot saved", "Capture enregistrée"), NULL);
 	}
 }
 void Menu_saveState(void) {
 	// LOG_info("Menu_saveState\n");
 	Menu_updateState();
-	
-	if (menu.total_discs) {
-		char* disc_path = menu.disc_paths[menu.disc];
-		putFile(menu.txt_path, disc_path + strlen(menu.base_path));
-	}
 	
 	// if already in menu use menu.bitmap instead for saving screenshots otherwise create new one on the fly
 	if (newScreenshot) {
@@ -1716,14 +1756,20 @@ void Menu_saveState(void) {
 	}
 	
 	state_slot = menu.slot;
-	putInt(menu.slot_path, menu.slot);
 	int success = State_write();
+	if (success) {
+		if (menu.total_discs && menu.disc >= 0 && menu.disc < menu.total_discs) {
+			char *disc_path = menu.disc_paths[menu.disc];
+			if (prefixMatch(menu.base_path, disc_path)) putFile(menu.txt_path, disc_path + strlen(menu.base_path));
+		}
+		putInt(menu.slot_path, menu.slot);
+	}
 	
 	// Show notification if enabled
 	if (CFG_getNotifyManualSave()) {
 		char msg[NOTIFICATION_MAX_MESSAGE];
 		// User-facing slots are 1-8 (internal 0-7)
-		snprintf(msg, sizeof(msg), success ? "State Saved - Slot %d" : "Save Failed - Slot %d", menu.slot + 1);
+		snprintf(msg, sizeof(msg), success ? TR("State Saved - Slot %d", "État enregistré - emplacement %d") : TR("Save Failed - Slot %d", "Échec de sauvegarde - emplacement %d"), menu.slot + 1);
 		Notification_push(NOTIFICATION_SAVE_STATE, msg, NULL);
 	}
 }
@@ -1754,7 +1800,7 @@ void Menu_loadState(void) {
 		if (CFG_getNotifyLoad()) {
 			char msg[NOTIFICATION_MAX_MESSAGE];
 			// User-facing slots are 1-8 (internal 0-7)
-			snprintf(msg, sizeof(msg), success ? "State Loaded - Slot %d" : "Load Failed - Slot %d", menu.slot + 1);
+			snprintf(msg, sizeof(msg), success ? TR("State Loaded - Slot %d", "État chargé - emplacement %d") : TR("Load Failed - Slot %d", "Échec de chargement - emplacement %d"), menu.slot + 1);
 			Notification_push(NOTIFICATION_LOAD_STATE, msg, NULL);
 		}
 	}
@@ -1814,7 +1860,7 @@ void Menu_loop(void) {
 	char disc_name[16];
 	if (menu.total_discs) {
 		rom_disc = menu.disc;
-		sprintf(disc_name, "Disc %i", menu.disc+1);
+		sprintf(disc_name, TR("Disc %i", "Disque %i"), menu.disc+1);
 	}
 		
 	int selected = 0; // resets every launch
@@ -1851,7 +1897,7 @@ void Menu_loop(void) {
 				menu.disc -= 1;
 				if (menu.disc<0) menu.disc += menu.total_discs;
 				dirty = 1;
-				sprintf(disc_name, "Disc %i", menu.disc+1);
+				sprintf(disc_name, TR("Disc %i", "Disque %i"), menu.disc+1);
 			}
 			else if (selected==ITEM_SAVE || selected==ITEM_LOAD) {
 				menu.slot -= 1;
@@ -1864,7 +1910,7 @@ void Menu_loop(void) {
 				menu.disc += 1;
 				if (menu.disc==menu.total_discs) menu.disc -= menu.total_discs;
 				dirty = 1;
-				sprintf(disc_name, "Disc %i", menu.disc+1);
+				sprintf(disc_name, TR("Disc %i", "Disque %i"), menu.disc+1);
 			}
 			else if (selected==ITEM_SAVE || selected==ITEM_LOAD) {
 				menu.slot += 1;
@@ -2060,8 +2106,8 @@ void Menu_loop(void) {
 				else {
 					SDL_Rect preview_rect = {ox,oy,hw,hh};
 					SDL_FillRect(screen, &preview_rect, SDL_MapRGBA(screen->format,0,0,0,255));
-					if (menu.save_exists) GFX_blitMessage(font.large, "No Preview", screen, &preview_rect);
-					else GFX_blitMessage(font.large, "Empty Slot", screen, &preview_rect);
+					if (menu.save_exists) GFX_blitMessage(font.large, TR("No Preview", "Aucun aperçu"), screen, &preview_rect);
+					else GFX_blitMessage(font.large, TR("Empty Slot", "Emplacement vide"), screen, &preview_rect);
 				}
 				
 				// pagination

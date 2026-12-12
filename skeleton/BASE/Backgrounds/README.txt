@@ -1,0 +1,1 @@
+Place PNG or JPEG images here and choose one under Settings > Appearance > Main menu background. The legacy /bg.png remains the default and is used if the selected file is missing. Per-folder backgrounds take priority when enabled.

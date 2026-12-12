@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include <stdio.h>
 #include <time.h>
 #include <unistd.h>
@@ -270,7 +271,7 @@ int main(int argc , char* argv[]) {
 				blitButton("START", screen, PAD_isPressed(BTN_START), x, y, w);
 				x += w + SCALE1(BUTTON_MARGIN);
 				
-				SDL_Surface* text = TTF_RenderUTF8_Blended(font.tiny, "QUIT", uintToColour(THEME_COLOR6_255));
+				SDL_Surface* text = TTF_RenderUTF8_Blended(font.tiny, TR("QUIT", "QUITTER"), uintToColour(THEME_COLOR6_255));
 				SDL_BlitSurface(text, NULL, screen, &(SDL_Rect){x,y+(SCALE1(BUTTON_SIZE)-text->h)/2});
 				SDL_FreeSurface(text);
 			}

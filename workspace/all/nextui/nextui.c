@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <msettings.h>
@@ -141,7 +142,10 @@ static Entry* Entry_new(char* path, int type) {
 	getDisplayName(path, display_name);
 	Entry* self = malloc(sizeof(Entry));
 	self->path = strdup(path);
-	self->name = strdup(display_name);
+	if (exactMatch(path, FAUX_RECENT_PATH)) self->name = strdup(TR("Recents", "Récents"));
+	else if (exactMatch(path, COLLECTIONS_PATH)) self->name = strdup(TR("Collections", "Collections"));
+	else if (exactMatch(path, ROMS_PATH)) self->name = strdup(TR("Games", "Jeux"));
+	else self->name = strdup(display_name);
 	self->unique = NULL;
 	self->type = type;
 	self->alpha = 0;
@@ -150,6 +154,7 @@ static Entry* Entry_new(char* path, int type) {
 
 static Entry* Entry_newNamed(char* path, int type, char* displayName) {
 	Entry *self = Entry_new(path, type);
+	free(self->name);
 	self->name = strdup(displayName);
 	return self;
 }
@@ -363,7 +368,10 @@ static Directory* Directory_new(char* path, int selected) {
 
 	Directory* self = malloc(sizeof(Directory));
 	self->path = strdup(path);
-	self->name = strdup(display_name);
+	if (exactMatch(path, FAUX_RECENT_PATH)) self->name = strdup(TR("Recents", "Récents"));
+	else if (exactMatch(path, COLLECTIONS_PATH)) self->name = strdup(TR("Collections", "Collections"));
+	else if (exactMatch(path, ROMS_PATH)) self->name = strdup(TR("Games", "Jeux"));
+	else self->name = strdup(display_name);
 	if (exactMatch(path, SDCARD_PATH)) {
 		self->entries = getRoot();
 	}
@@ -809,19 +817,19 @@ static Array* getQuickEntries(void) {
 
 	// We assume Menu_init was already called and populated this
 	if (recents && recents->count)
-		Array_push(entries, Entry_newNamed(FAUX_RECENT_PATH, ENTRY_DIR, "Recents"));
+		Array_push(entries, Entry_newNamed(FAUX_RECENT_PATH, ENTRY_DIR, TR("Recents", "Récents")));
 
 	if (hasCollections())
 		Array_push(entries, Entry_new(COLLECTIONS_PATH, ENTRY_DIR));
 
 	// Not sure we need this, its just a button press away (B)
-	Array_push(entries, Entry_newNamed(ROMS_PATH, ENTRY_DIR, "Games"));
+	Array_push(entries, Entry_newNamed(ROMS_PATH, ENTRY_DIR, TR("Games", "Jeux")));
 
 	// Add tools if applicable
     if (hasTools() && !simple_mode) {
 		char tools_path[256];
 		snprintf(tools_path, sizeof(tools_path), "%s/Tools/%s", SDCARD_PATH, PLATFORM);
-        Array_push(entries, Entry_new(tools_path, ENTRY_DIR));
+        Array_push(entries, Entry_newNamed(tools_path, ENTRY_DIR, TR("Tools", "Outils")));
     }
 
 	return entries;
@@ -844,9 +852,9 @@ static Array* getQuickToggles(void) {
 	if(BT_supported())
 		Array_push(entries, Entry_new("Bluetooth", ENTRY_DIP));
 	if(PLAT_supportsDeepSleep() && !simple_mode)
-		Array_push(entries, Entry_new("Sleep", ENTRY_DIP));
-	Array_push(entries, Entry_new("Reboot", ENTRY_DIP));
-	Array_push(entries, Entry_new("Poweroff", ENTRY_DIP));
+		Array_push(entries, Entry_newNamed("Sleep", ENTRY_DIP, TR("Sleep", "Veille")));
+	Array_push(entries, Entry_newNamed("Reboot", ENTRY_DIP, TR("Reboot", "Redémarrer")));
+	Array_push(entries, Entry_newNamed("Poweroff", ENTRY_DIP, TR("Poweroff", "Éteindre")));
 
 	return entries;
 }
@@ -876,7 +884,7 @@ static Array* getRoot(void) {
     if (hasTools() && CFG_getShowTools() && !simple_mode) {
 		char tools_path[256];
 		snprintf(tools_path, sizeof(tools_path), "%s/Tools/%s", SDCARD_PATH, PLATFORM);
-        Array_push(root, Entry_new(tools_path, ENTRY_DIR));
+        Array_push(root, Entry_newNamed(tools_path, ENTRY_DIR, TR("Tools", "Outils")));
     }
 
     return root;
@@ -1521,14 +1529,14 @@ static void toggleQuick(Entry* self)
 	else if(!strcmp(self->name, "Bluetooth")) {
 		BT_enable(!BT_enabled());
 	}
-	else if(!strcmp(self->name, "Sleep")) {
+	else if(!strcmp(self->path, "Sleep")) {
 		PWR_sleep();
 	}
-	else if(!strcmp(self->name, "Reboot")) {
+	else if(!strcmp(self->path, "Reboot")) {
 		cleanupImageLoaderPool();  // Stop worker threads before SDL cleanup
 		PWR_powerOff(1);
 	}
-	else if(!strcmp(self->name, "Poweroff")) {
+	else if(!strcmp(self->path, "Poweroff")) {
 		cleanupImageLoaderPool();  // Stop worker threads before SDL cleanup
 		PWR_powerOff(0);
 	}
@@ -1981,6 +1989,7 @@ void onBackgroundLoaded(SDL_Surface* surface) {
 	if (folderbgbmp) SDL_FreeSurface(folderbgbmp);
     if (!surface) {
 		folderbgbmp = NULL;
+        setNeedDraw(1);
 		SDL_UnlockMutex(bgMutex);
 		return;
 	}
@@ -2311,7 +2320,7 @@ int main (int argc, char *argv[]) {
 	int is_scrolling = 0;
 	bool list_show_entry_names = true;
 
-	char folderBgPath[1024];
+	char folderBgPath[1024] = "";
 	folderbgbmp = NULL;
 
 	SDL_Surface * blackBG = SDL_CreateRGBSurfaceWithFormat(0,screen->w,screen->h,screen->format->BitsPerPixel,screen->format->format);
@@ -2795,11 +2804,11 @@ int main (int argc, char *argv[]) {
 							asset = CFG_getWifi() ? ASSET_WIFI : ASSET_WIFI_OFF;
 						else if (!strcmp(item->name,"Bluetooth"))
 							asset = CFG_getBluetooth() ? ASSET_BLUETOOTH : ASSET_BLUETOOTH_OFF;
-						else if (!strcmp(item->name,"Sleep"))
+						else if (!strcmp(item->path,"Sleep"))
 							asset = ASSET_SUSPEND;
-						else if (!strcmp(item->name,"Reboot"))
+						else if (!strcmp(item->path,"Reboot"))
 							asset = ASSET_RESTART;
-						else if (!strcmp(item->name,"Poweroff"))
+						else if (!strcmp(item->path,"Poweroff"))
 							asset = ASSET_POWEROFF;
 						else if (!strcmp(item->name,"Settings"))
 							asset = ASSET_SETTINGS;
@@ -2951,14 +2960,14 @@ int main (int argc, char *argv[]) {
 								GFX_animateSurface(tmpsur,0-screen->w,0,0,0,screen->w,screen->h,CFG_getMenuTransitions() ? 80:20,0,255,LAYER_ALL);
 						}
 						SDL_FreeSurface(tmpsur);
-						GFX_blitMessage(font.large, "No Preview", screen, &preview_rect);
+						GFX_blitMessage(font.large, TR("No Preview", "Aucun aperçu"), screen, &preview_rect);
 					}
 					Entry_free(selectedEntry);
 				}
 				else {
 					SDL_Rect preview_rect = {ox,oy,screen->w,screen->h};
 					SDL_FillRect(screen, &preview_rect, 0);
-					GFX_blitMessage(font.large, "No Recents", screen, &preview_rect);
+					GFX_blitMessage(font.large, TR("No Recents", "Aucun jeu récent"), screen, &preview_rect);
 					GFX_blitButtonGroup((char*[]){ "B","BACK", NULL }, 1, screen, 1);
 				}
 
@@ -2992,40 +3001,30 @@ int main (int argc, char *argv[]) {
 				char* dot = strrchr(res_copy, '.');
 				if (dot) *dot = '\0';
 
-				static int lastType = -1;
 
 				// this is only a choice on the root folder
 				list_show_entry_names = stack->count > 1 || CFG_getShowFolderNamesAtRoot();
 
-				// load folder background
-				char defaultBgPath[512];
-				snprintf(defaultBgPath, sizeof(defaultBgPath), SDCARD_PATH "/bg.png");
-
-				if(((entry->type == ENTRY_DIR || entry->type == ENTRY_ROM) && CFG_getRomsUseFolderBackground())) {
-					char *newBg = entry->type == ENTRY_DIR ? entry->path:rompath;
-					if((strcmp(newBg, folderBgPath) != 0 || lastType != entry->type) && sizeof(folderBgPath) != 1) {
-						lastType = entry->type;
-						char tmppath[512];
-						strncpy(folderBgPath, newBg, sizeof(folderBgPath) - 1);
-						if (entry->type == ENTRY_DIR)
-							snprintf(tmppath, sizeof(tmppath), "%s/.media/bg.png", folderBgPath);
-						else if (entry->type == ENTRY_ROM)
-							snprintf(tmppath, sizeof(tmppath), "%s/.media/bglist.png", folderBgPath);
-						if(!exists(tmppath)) {
-							// Safeguard: If no background is available, still render the text to leave the user a way out
-							list_show_entry_names = true;
-							snprintf(tmppath, sizeof(tmppath), defaultBgPath, folderBgPath);
-						}
-						startLoadFolderBackground(tmppath, onBackgroundLoaded, NULL);
+				// Resolve the visible image each time, so missing images and changes
+				// to the default do not leave the previous background on screen.
+				char defaultBgPath[1024];
+				CFG_getBackgroundPath(defaultBgPath, sizeof(defaultBgPath));
+				char desiredBgPath[1024] = "";
+				if ((entry->type == ENTRY_DIR || entry->type == ENTRY_ROM) && CFG_getRomsUseFolderBackground()) {
+					const char *dir = entry->type == ENTRY_DIR ? entry->path : rompath;
+					int n = snprintf(desiredBgPath, sizeof(desiredBgPath), "%s/.media/%s", dir,
+					                 entry->type == ENTRY_DIR ? "bg.png" : "bglist.png");
+					if (n < 0 || n >= (int)sizeof(desiredBgPath) || !exists(desiredBgPath)) {
+						list_show_entry_names = true;
+						snprintf(desiredBgPath, sizeof(desiredBgPath), "%s", defaultBgPath);
 					}
+				} else {
+					snprintf(desiredBgPath, sizeof(desiredBgPath), "%s", defaultBgPath);
 				}
-				else if(strcmp(defaultBgPath, folderBgPath) != 0 && exists(defaultBgPath)) {
-					strncpy(folderBgPath, defaultBgPath, sizeof(folderBgPath) - 1);
-					startLoadFolderBackground(defaultBgPath, onBackgroundLoaded, NULL);
-				}
-				else {
-					// Safeguard: If no background is available, still render the text to leave the user a way out
-					list_show_entry_names = true;
+				if (!desiredBgPath[0]) list_show_entry_names = true;
+				if (strcmp(desiredBgPath, folderBgPath) != 0) {
+					snprintf(folderBgPath, sizeof(folderBgPath), "%s", desiredBgPath);
+					startLoadFolderBackground(desiredBgPath, onBackgroundLoaded, NULL);
 				}
 				// load game thumbnails
 				if (total > 0) {
@@ -3166,7 +3165,7 @@ int main (int argc, char *argv[]) {
 				}
 				else {
 					// TODO: for some reason screen's dimensions end up being 0x0 in GFX_blitMessage...
-					GFX_blitMessage(font.large, "Empty folder", screen, &(SDL_Rect){0,0,screen->w,screen->h}); //, NULL);
+					GFX_blitMessage(font.large, TR("Empty folder", "Dossier vide"), screen, &(SDL_Rect){0,0,screen->w,screen->h}); //, NULL);
 				}
 
 				lastScreen = SCREEN_GAMELIST;

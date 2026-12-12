@@ -1,0 +1,9 @@
+version=1
+name=Dracula
+color1=0xBD93F9FF
+color2=0x282A36FF
+color3=0x44475AFF
+color4=0xF8F8F2FF
+color5=0x282A36FF
+color6=0xBFB5D8FF
+color7=0x282A36FF
