@@ -20,6 +20,20 @@ void input_poll_callback(void) {
 	int show_setting = 0;
 	PWR_update(NULL, &show_setting, Menu_beforeSleep, Menu_afterSleep);
 
+    // Once Select participates in the brightness chord, suppress it until
+    // release so the chord does not also trigger a mapped game action.
+    static int brightness_select_consumed = 0;
+    static int brightness_volume_consumed = 0;
+    if (!PAD_isPressed(BTN_SELECT)) brightness_select_consumed = 0;
+    brightness_volume_consumed &= (PAD_isPressed(BTN_PLUS) ? BTN_PLUS : 0) |
+                                  (PAD_isPressed(BTN_MINUS) ? BTN_MINUS : 0);
+    if (CFG_getSelectVolumeBrightness() && PAD_isPressed(BTN_SELECT) &&
+        (PAD_isPressed(BTN_PLUS) || PAD_isPressed(BTN_MINUS))) {
+        brightness_select_consumed = 1;
+        if (PAD_isPressed(BTN_PLUS)) brightness_volume_consumed |= BTN_PLUS;
+        if (PAD_isPressed(BTN_MINUS)) brightness_volume_consumed |= BTN_MINUS;
+    }
+
 	// I _think_ this can stay as is...
 	if (PAD_justPressed(BTN_MENU)) {
 		ignore_menu = 0;
@@ -27,7 +41,7 @@ void input_poll_callback(void) {
 	if (PAD_isPressed(BTN_MENU) && (PAD_isPressed(BTN_PLUS) || PAD_isPressed(BTN_MINUS))) {
 		ignore_menu = 1;
 	}
-	if (PAD_isPressed(BTN_MENU) && PAD_isPressed(BTN_SELECT)) {
+	if (PAD_isPressed(BTN_MENU) && PAD_isPressed(BTN_SELECT) && !brightness_select_consumed) {
 		ignore_menu = 1;
 		newScreenshot = 1;
 		quit = 1;
@@ -50,6 +64,7 @@ void input_poll_callback(void) {
 		ButtonMapping* mapping = &config.shortcuts[i];
 		int btn = 1 << mapping->local;
 		if (btn==BTN_NONE) continue; // not bound
+        if ((brightness_select_consumed && btn == BTN_SELECT) || (brightness_volume_consumed & btn)) continue;
 		if (!mapping->mod || PAD_isPressed(BTN_MENU)) {
 			if (i==SHORTCUT_TOGGLE_FF) {
 				if (PAD_justPressed(btn)) {
@@ -200,6 +215,7 @@ void input_poll_callback(void) {
 		ButtonMapping* mapping = &config.controls[i];
 		int btn = 1 << mapping->local;
 		if (btn==BTN_NONE) continue; // present buttons can still be unbound
+        if ((brightness_select_consumed && btn == BTN_SELECT) || (brightness_volume_consumed & btn)) continue;
 		if (mapping->local >= 0 && mapping->local < LOCAL_BUTTON_COUNT && (consumed_mask >> mapping->local) & 1) continue;
 		if (gamepad_type==0) {
 			switch(btn) {

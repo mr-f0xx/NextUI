@@ -58,6 +58,8 @@ void CFG_defaults(NextUISettings *cfg)
         .showMenuAnimations = CFG_DEFAULT_SHOWMENUANIMATIONS,
         .showMenuTransitions = CFG_DEFAULT_SHOWMENUTRANSITIONS,
         .showRecents = CFG_DEFAULT_SHOWRECENTS,
+        .switcherAllRecents = CFG_DEFAULT_SWITCHER_ALL_RECENTS,
+        .selectVolumeBrightness = CFG_DEFAULT_SELECT_VOLUME_BRIGHTNESS,
         .showTools = CFG_DEFAULT_SHOWTOOLS,
         .showCollections = CFG_DEFAULT_SHOWCOLLECTIONS,
         .showGameArt = CFG_DEFAULT_SHOWGAMEART,
@@ -541,6 +543,14 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
                 CFG_setFontStyle(temp_value);
                 continue;
             }
+            if (sscanf(line, "selectVolumeBrightness=%i", &temp_value) == 1) {
+                CFG_setSelectVolumeBrightness(temp_value != 0);
+                continue;
+            }
+            if (sscanf(line, "switcherAllRecents=%i", &temp_value) == 1) {
+                CFG_setSwitcherAllRecents(temp_value != 0);
+                continue;
+            }
             if (sscanf(line, "gameSwitcherCurtain=%i", &temp_value) == 1)
             {
                 CFG_setGameSwitcherCurtain(temp_value);
@@ -921,6 +931,12 @@ void CFG_setShowGameArt(bool show)
     settings.showGameArt = show;
     CFG_sync();
 }
+
+bool CFG_getSelectVolumeBrightness(void) { return settings.selectVolumeBrightness; }
+void CFG_setSelectVolumeBrightness(bool value) { settings.selectVolumeBrightness = value; CFG_sync(); }
+
+bool CFG_getSwitcherAllRecents(void) { return settings.switcherAllRecents; }
+void CFG_setSwitcherAllRecents(bool value) { settings.switcherAllRecents = value; CFG_sync(); }
 
 bool CFG_getRomsUseFolderBackground(void)
 {
@@ -1720,6 +1736,8 @@ void CFG_sync(void)
     fprintf(file, "menuanim=%i\n", settings.showMenuAnimations);
     fprintf(file, "menutransitions=%i\n", settings.showMenuTransitions);
     fprintf(file, "recents=%i\n", settings.showRecents);
+    fprintf(file, "switcherAllRecents=%i\n", settings.switcherAllRecents);
+    fprintf(file, "selectVolumeBrightness=%i\n", settings.selectVolumeBrightness);
     fprintf(file, "tools=%i\n", settings.showTools);
 	fprintf(file, "collections=%i\n", settings.showCollections);
     fprintf(file, "gameart=%i\n", settings.showGameArt);

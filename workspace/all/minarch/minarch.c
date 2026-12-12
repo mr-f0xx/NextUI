@@ -350,8 +350,9 @@ int main(int argc , char* argv[]) {
 	GFX_animateSurfaceOpacity(converted, 0, 0, cw, ch, 255, 0, CFG_getMenuTransitions() ? 200 : 20, 1);
 	SDL_FreeSurface(converted); 
 	
-	if (CFG_getAutoState() && !RA_isHardcoreModeActive()) {
+	if (CFG_getAutoState() && !skip_auto_state_on_quit && !RA_isHardcoreModeActive()) {
 		if (!Menu_saveAutoState()) LOG_warn("Automatic save failed; previous state retained\n");
+		else if (!Menu_publishAutoState()) LOG_warn("Could not publish automatic resume point\n");
 	}
 	Video_cleanup();
 

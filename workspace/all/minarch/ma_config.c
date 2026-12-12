@@ -984,7 +984,9 @@ static char* ambient_labels[] = {
 	"FN",
 	"LR",
 	"Top/LR",
-	NULL
+    "Sticks",
+    "Sticks/LR",
+    NULL
 };
 
 static char* effect_labels[] = {
@@ -1320,7 +1322,14 @@ static void configureAmbientOption(void) {
 	if (lights == 0) {
 		ambient_option->lock = 1; // nothing to light up, keep it out of the menu
 	}
-	else if (lights <= 2) {
+    else if (lights == 5 && !strcmp(lightsDefault[3].filename, "lr") &&
+             !strcmp(lightsDefault[4].filename, "rear")) {
+        ambient_option->count = 8;
+    }
+    else {
+        ambient_labels[6] = NULL;
+    }
+	if (lights > 0 && lights <= 2) {
 		ambient_labels[1] = "On";
 		ambient_labels[2] = NULL;
 		ambient_option->count = 2;

@@ -175,3 +175,17 @@ Our wiki has a [list of all available Paks](https://nextui.loveretro.games/pak-s
 ### Main menu backgrounds
 
 Place PNG or JPEG images in `Backgrounds` at the root of the SD card, then select one under **Settings → Appearance → Main menu background**. The default uses the legacy `/bg.png` if present; it also serves as a fallback when a selected image is missing. Enabled per-folder backgrounds take priority. Dracula, Amber on Black, Gruvbox and Tokyo Night are available in the color palette picker.
+
+### Game Switcher
+
+The Game Switcher shows resumable recent games by default. To include games without a resume point, choose **Settings → Appearance → Game switcher games → All recent games**; these start normally. If a resume image is missing, the switcher uses the game's `.media` artwork when available. Removing a game from the switcher also removes it from Recents.
+
+With **Auto save and load** enabled in **Settings → In-Game**, quitting a supported game saves an automatic state and makes it available in the switcher. On Quit, press A to save and quit or X to quit without replacing the resume point. State saving and loading remain unavailable in RetroAchievements Hardcore mode and depend on emulator/core support. Quick resume after controlled shutdown is a separate option.
+
+### Brightness shortcut
+
+Enable **Settings → Display → Select + volume brightness** to adjust brightness with Select and volume +/−, including while playing. This replaces the Select + volume color-temperature shortcut while enabled; the existing Menu + volume brightness shortcut remains available. Hold Select before pressing a volume button. As with other save-state and input features, individual devices and third-party applications may handle input differently.
+
+### Brick Pro ambient lighting
+
+Brick Pro ambient lighting supports **Sticks** and **Sticks/LR** in addition to the existing modes. On this model, LR refers to the rear triggers; the joysticks are a separate zone. Ambient updates avoid rewriting unchanged Brick Pro zones.

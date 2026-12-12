@@ -272,6 +272,34 @@ void Menu_afterSleep() {
 }
 
 
+/* Record the actual state path, which may use a core-specific naming format. */
+static int Menu_publishStatePath(int slot) {
+    char state_path[MAX_PATH], path_file[MAX_PATH];
+    int old_slot = state_slot;
+    state_slot = slot;
+    State_getPath(state_path);
+    state_slot = old_slot;
+    if (snprintf(path_file, sizeof(path_file), "%s/%s.%d.statepath", menu.minui_dir, game.name, slot) >= (int)sizeof(path_file)) return 0;
+    FILE *file = fopen(path_file, "w");
+    if (!file) return 0;
+    int ok = fputs(state_path, file) >= 0;
+    if (fclose(file) != 0) ok = 0;
+    if (!ok) unlink(path_file);
+    return ok;
+}
+
+/* Publish a resume point only after the automatic state was written. */
+int Menu_publishAutoState(void) {
+    char image_file[MAX_PATH];
+    if (!Menu_publishStatePath(AUTO_RESUME_SLOT)) return 0;
+    if (snprintf(image_file, sizeof(image_file), "%s/%s.%d.bmp", menu.minui_dir, game.name, AUTO_RESUME_SLOT) < (int)sizeof(image_file)) unlink(image_file);
+    putInt(menu.slot_path, AUTO_RESUME_SLOT);
+    return 1;
+}
+
+int skip_auto_state_on_quit = 0;
+
+
 // Achievement menu state (stored so on_confirm handler can access achievement data)
 static const rc_client_achievement_list_t* ach_menu_list = NULL;
 static const rc_client_achievement_t** ach_menu_achievements = NULL; // Flattened array for index lookup
@@ -1642,7 +1670,7 @@ static void Menu_scale(SDL_Surface* src, SDL_Surface* dst) {
 
 void Menu_initState(void) {
 	if (exists(menu.slot_path)) menu.slot = getInt(menu.slot_path);
-	if (menu.slot==8) menu.slot = 0;
+	if (menu.slot < 0 || menu.slot >= MENU_SLOT_COUNT) menu.slot = 0;
 	
 	menu.save_exists = 0;
 	menu.preview_exists = 0;
@@ -1758,6 +1786,7 @@ void Menu_saveState(void) {
 	state_slot = menu.slot;
 	int success = State_write();
 	if (success) {
+        if (!Menu_publishStatePath(menu.slot)) LOG_warn("Could not record state path for switcher\n");
 		if (menu.total_discs && menu.disc >= 0 && menu.disc < menu.total_discs) {
 			char *disc_path = menu.disc_paths[menu.disc];
 			if (prefixMatch(menu.base_path, disc_path)) putFile(menu.txt_path, disc_path + strlen(menu.base_path));
@@ -1927,6 +1956,13 @@ void Menu_loop(void) {
 			status = STATUS_CONT;
 			show_menu = 0;
 		}
+        else if (selected == ITEM_QUIT && CFG_getAutoState() && !RA_isHardcoreModeActive() && PAD_justPressed(BTN_X)) {
+            skip_auto_state_on_quit = 1;
+            status = STATUS_QUIT;
+            show_menu = 0;
+            quit = 1;
+            break;
+        }
 		else if (PAD_justPressed(BTN_A)) {
 			switch(selected) {
 				case ITEM_CONT:
@@ -2022,6 +2058,9 @@ void Menu_loop(void) {
 			
 			if (show_setting && !GetHDMI()) GFX_blitHardwareHints(screen, show_setting);
 			else GFX_blitButtonGroup((char*[]){ BTN_SLEEP==BTN_POWER?"POWER":"MENU","SLEEP", NULL }, 0, screen, 0);
+            if (selected == ITEM_QUIT && CFG_getAutoState() && !RA_isHardcoreModeActive())
+                GFX_blitButtonGroup((char*[]){ "X", TR("QUIT", "QUITTER"), "A", TR("SAVE & QUIT", "SAUV. ET QUITTER"), NULL }, 1, screen, 1);
+            else
 			GFX_blitButtonGroup((char*[]){ "B","BACK", "A","OKAY", NULL }, 1, screen, 1);
 			
 			// list

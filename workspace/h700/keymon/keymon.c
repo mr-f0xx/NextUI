@@ -8,6 +8,7 @@
 #include <sys/time.h>
 
 #include <msettings.h>
+#include "brightness_shortcut.h"
 
 #define VOLUME_MIN 		0
 #define VOLUME_MAX 		20
@@ -45,7 +46,7 @@ static uint32_t now_ms(void) {
 static void adjust_up(int menu_pressed, int select_pressed) {
 	uint32_t val;
 
-	if (menu_pressed) {
+	if (menu_pressed || (select_pressed && select_volume_brightness_enabled())) {
 		val = GetBrightness();
 		if (val < BRIGHTNESS_MAX) SetBrightness(++val);
 	}
@@ -62,7 +63,7 @@ static void adjust_up(int menu_pressed, int select_pressed) {
 static void adjust_down(int menu_pressed, int select_pressed) {
 	uint32_t val;
 
-	if (menu_pressed) {
+	if (menu_pressed || (select_pressed && select_volume_brightness_enabled())) {
 		val = GetBrightness();
 		if (val > BRIGHTNESS_MIN) SetBrightness(--val);
 	}
