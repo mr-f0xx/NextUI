@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <msettings.h>
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <dirent.h>
 #include <ctype.h>
 #include <unistd.h>
@@ -463,6 +464,7 @@ static void RecentArray_free(Array* self) {
 static Directory* top;
 static Array* stack; // DirectoryArray
 static Array* recents; // RecentArray
+static Array* switcherRecents; // non-owning references into recents
 static Array *quick; // EntryArray
 static Array *quickActions; // EntryArray
 
@@ -1176,12 +1178,52 @@ static void readyResumePath(char* rom_path, int type) {
 		char slot[16];
 		getFile(slot_path, slot, 16);
 		int s = atoi(slot);
+        if (s < 0 || s > 9 || s == 8) can_resume = 0;
+        if (can_resume) {
+            char statepath_file[512], statepath[512] = "";
+            snprintf(statepath_file, sizeof(statepath_file), "%s/.minui/%s/%s.%d.statepath", SHARED_USERDATA_PATH, emu_name, rom_file, s);
+            if (s == 9 && !exists(statepath_file)) can_resume = 0;
+            if (exists(statepath_file)) {
+                getFile(statepath_file, statepath, sizeof(statepath));
+                struct stat st;
+                if (stat(statepath, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) can_resume = 0;
+            }
+        }
 		sprintf(preview_path, "%s/.minui/%s/%s.%0d.bmp", SHARED_USERDATA_PATH, emu_name, rom_file, s); // /.userdata/.minui/<EMU>/<romname>.ext.<n>.bmp
-		has_preview = exists(preview_path);
+		has_preview = can_resume && exists(preview_path);
 	}
 }
 static void readyResume(Entry* entry) {
 	readyResumePath(entry->path, entry->type);
+}
+
+/* A separate, non-owning view keeps the full Recents list intact. */
+static void buildSwitcherRecents(void) {
+    if (switcherRecents) Array_free(switcherRecents);
+    switcherRecents = Array_new();
+    for (int i = 0; i < recents->count; ++i) {
+        Recent *recent = recents->items[i];
+        Entry *entry = entryFromRecent(recent);
+        if (!entry) continue;
+        readyResume(entry);
+        if (CFG_getSwitcherAllRecents() || can_resume) Array_push(switcherRecents, recent);
+        Entry_free(entry);
+    }
+    if (switcher_selected >= switcherRecents->count) switcher_selected = switcherRecents->count ? switcherRecents->count - 1 : 0;
+}
+
+static void switcherArtPath(Entry *entry, char *path, size_t size) {
+    path[0] = '\0';
+    char rom[MAX_PATH], folder[MAX_PATH], name[MAX_PATH];
+    if (snprintf(rom, sizeof(rom), "%s", entry->path) >= (int)sizeof(rom)) return;
+    char *slash = strrchr(rom, '/');
+    if (!slash) return;
+    snprintf(name, sizeof(name), "%s", slash + 1);
+    *slash = '\0';
+    snprintf(folder, sizeof(folder), "%s", rom);
+    char *dot = strrchr(name, '.');
+    if (dot) *dot = '\0';
+    if (snprintf(path, size, "%s/.media/%s.png", folder, name) >= (int)size || !exists(path)) path[0] = '\0';
 }
 
 static void saveLast(char* path);
@@ -2279,6 +2321,7 @@ int main (int argc, char *argv[]) {
 	// start my threaded image loader :D
 	initImageLoaderPool();
 	Menu_init();
+	buildSwitcherRecents();
 	int qm_row = 0;
 	int qm_col = 0;
 	int qm_slot = 0;
@@ -2467,37 +2510,39 @@ int main (int argc, char *argv[]) {
 				dirty = 1;
 				folderbgchanged = 1; // The background painting code is a clusterfuck, just force a repaint here
 			}
-			else if (recents->count > 0 && PAD_justReleased(BTN_A)) {
+			else if (switcherRecents->count > 0 && PAD_justReleased(BTN_A)) {
 				// this will drop us back into game switcher after leaving the game
 				putFile(GAME_SWITCHER_PERSIST_PATH, "unused");
 				startgame = 1;
-				Entry *selectedEntry = entryFromRecent(recents->items[switcher_selected]);
+				Entry *selectedEntry = entryFromRecent(switcherRecents->items[switcher_selected]);
+                readyResume(selectedEntry);
 				should_resume = can_resume;
 				Entry_open(selectedEntry);
 				dirty = 1;
 				Entry_free(selectedEntry);
 			}
-			else if (recents->count > 0 && PAD_justReleased(BTN_Y)) {
+			else if (switcherRecents->count > 0 && PAD_justReleased(BTN_Y)) {
 				// remove
-				Recent* recentEntry = recents->items[switcher_selected--];
+				Recent* recentEntry = switcherRecents->items[switcher_selected--];
+                Array_remove(switcherRecents, recentEntry);
 				Array_remove(recents, recentEntry);
 				Recent_free(recentEntry);
 				saveRecents();
 				if(switcher_selected < 0)
-					switcher_selected = recents->count - 1; // wrap
+					switcher_selected = switcherRecents->count ? switcherRecents->count - 1 : 0; // wrap
 				dirty = 1;
 			}
-			else if (PAD_justPressed(BTN_RIGHT)) {
+			else if (switcherRecents->count > 0 && PAD_justPressed(BTN_RIGHT)) {
 				switcher_selected++;
-				if(switcher_selected == recents->count)
+				if(switcher_selected == switcherRecents->count)
 					switcher_selected = 0; // wrap
 				dirty = 1;
 				gsanimdir = SLIDE_LEFT;
 			}
-			else if (PAD_justPressed(BTN_LEFT)) {
+			else if (switcherRecents->count > 0 && PAD_justPressed(BTN_LEFT)) {
 				switcher_selected--;
 				if(switcher_selected < 0)
-					switcher_selected = recents->count - 1; // wrap
+					switcher_selected = switcherRecents->count ? switcherRecents->count - 1 : 0; // wrap
 				dirty = 1;
 				gsanimdir = SLIDE_RIGHT;
 			}
@@ -2514,6 +2559,7 @@ int main (int argc, char *argv[]) {
 				if (!HAS_POWER_BUTTON && !simple_mode) PWR_enableSleep();
 			}
 			else if (PAD_tappedSelect(now)) {
+                buildSwitcherRecents();
 				currentScreen = SCREEN_GAMESWITCHER;
 				switcher_selected = 0;
 				dirty = 1;
@@ -2843,8 +2889,8 @@ int main (int argc, char *argv[]) {
 				oy = 0;
 
 				// For all recents with resumable state (i.e. has savegame), show game switcher carousel
-				if(recents->count > 0) {
-					Entry *selectedEntry = entryFromRecent(recents->items[switcher_selected]);
+				if(switcherRecents->count > 0) {
+					Entry *selectedEntry = entryFromRecent(switcherRecents->items[switcher_selected]);
 					readyResume(selectedEntry);
 					// title pill
 					{
@@ -2880,14 +2926,20 @@ int main (int argc, char *argv[]) {
 
 					GFX_blitButtonGroup((char*[]){ "B","BACK",  NULL }, 0, screen, 0);
 
+                    SDL_Surface *switcher_preview = has_preview ? IMG_Load(preview_path) : NULL;
+                    if (!switcher_preview) {
+                        switcherArtPath(selectedEntry, preview_path, sizeof(preview_path));
+                        if (preview_path[0]) switcher_preview = IMG_Load(preview_path);
+                    }
+                    has_preview = switcher_preview != NULL;
 					if(can_resume) GFX_blitButtonGroup((char*[]){ "Y", "REMOVE", "A","RESUME", NULL }, 1, screen, 1);
-					else GFX_blitButtonGroup((char*[]){ "A","OPEN", NULL }, 1, screen, 1);
+					else GFX_blitButtonGroup((char*[]){ "Y", "REMOVE", "A", "START", NULL }, 1, screen, 1);
 
 					if(has_preview) {
 						// lotta memory churn here
 
-						SDL_Surface* bmp = IMG_Load(preview_path);
-						SDL_Surface* raw_preview = SDL_ConvertSurfaceFormat(bmp, screen->format->format, 0);
+						SDL_Surface* bmp = switcher_preview;
+						SDL_Surface* raw_preview = bmp ? SDL_ConvertSurfaceFormat(bmp, screen->format->format, 0) : NULL;
 						if (raw_preview) {
 							SDL_FreeSurface(bmp);
 							bmp = raw_preview;
@@ -2967,7 +3019,7 @@ int main (int argc, char *argv[]) {
 				else {
 					SDL_Rect preview_rect = {ox,oy,screen->w,screen->h};
 					SDL_FillRect(screen, &preview_rect, 0);
-					GFX_blitMessage(font.large, TR("No Recents", "Aucun jeu récent"), screen, &preview_rect);
+					GFX_blitMessage(font.large, recents->count ? TR("No Resumable Games", "Aucun jeu reprenable") : TR("Nothing played yet", "Aucun jeu joué"), screen, &preview_rect);
 					GFX_blitButtonGroup((char*[]){ "B","BACK", NULL }, 1, screen, 1);
 				}
 
@@ -3416,6 +3468,7 @@ int main (int argc, char *argv[]) {
 		}
 	}
 
+	Array_free(switcherRecents);
 	Menu_quit();
 	PWR_quit();
 	PAD_quit();

@@ -7,6 +7,8 @@ void Menu_quit(void);
 void Menu_beforeSleep(void);
 void Menu_prepareForRestart(void);
 int Menu_saveAutoState(void);
+int Menu_publishAutoState(void);
+extern int skip_auto_state_on_quit;
 void Menu_restoreDiscForSlot(int slot);
 void Menu_afterSleep(void);
 int  Menu_options(MenuList* list);

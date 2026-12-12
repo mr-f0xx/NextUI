@@ -27,6 +27,10 @@ int main(int argc, char **argv) {
     CFG_init(NULL, NULL);
     assert(CFG_getLanguage() == 1);
     assert(CFG_getQuickResume());
+    assert(!CFG_getSwitcherAllRecents());
+    assert(!CFG_getSelectVolumeBrightness());
+    CFG_setSelectVolumeBrightness(true);
+    CFG_setSwitcherAllRecents(true);
     assert(!CFG_getAutoState());
     CFG_setQuickResume(false);
     CFG_setAutoState(true);
@@ -36,6 +40,8 @@ int main(int argc, char **argv) {
     CFG_init(NULL, NULL);
     assert(CFG_getLanguage() == 1);
     assert(!CFG_getQuickResume());
+    assert(CFG_getSwitcherAllRecents());
+    assert(CFG_getSelectVolumeBrightness());
     assert(CFG_getAutoState());
     CFG_setBackgroundFile("landscape.png");
     CFG_init(NULL, NULL);

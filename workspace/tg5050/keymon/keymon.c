@@ -10,6 +10,7 @@
 #include <signal.h>
 
 #include <msettings.h>
+#include "brightness_shortcut.h"
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -175,7 +176,7 @@ int main (int argc, char *argv[]) {
 		}
 		
 		if (up_just_pressed || (up_pressed && now>=up_repeat_at)) {
-			if (menu_pressed) {
+			if (menu_pressed || (menu2_pressed && select_volume_brightness_enabled())) {
 				val = GetBrightness();
 				if (val<BRIGHTNESS_MAX) SetBrightness(++val);
 			}
@@ -195,7 +196,7 @@ int main (int argc, char *argv[]) {
 		}
 		
 		if (down_just_pressed || (down_pressed && now>=down_repeat_at)) {
-			if (menu_pressed) {
+			if (menu_pressed || (menu2_pressed && select_volume_brightness_enabled())) {
 				val = GetBrightness();
 				if (val>BRIGHTNESS_MIN) SetBrightness(--val);
 			}

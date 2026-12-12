@@ -599,6 +599,12 @@ int main(int argc, char *argv[])
             []() -> std::any{ return CFG_getShowQuickswitcherUI(); },
             [](const std::any &value){ CFG_setShowQuickswitcherUI(std::any_cast<bool>(value)); },
             []() { CFG_setShowQuickswitcherUI(CFG_DEFAULT_SHOWQUICKWITCHERUI);}});
+        appearanceItems.push_back(new MenuItem{ListItemType::Generic, TR("Game switcher games", "Jeux du sélecteur"),
+            TR("Choose resumable games or all recent games.", "Afficher les jeux reprenables ou tous les jeux récents."),
+            {false, true}, {TR("Resumable only", "Reprenables seulement"), TR("All recent games", "Tous les jeux récents")},
+            []() -> std::any { return CFG_getSwitcherAllRecents(); },
+            [](const std::any &value) { CFG_setSwitcherAllRecents(std::any_cast<bool>(value)); },
+            []() { CFG_setSwitcherAllRecents(CFG_DEFAULT_SWITCHER_ALL_RECENTS); }});
         appearanceItems.push_back(new MenuItem{ListItemType::Generic, TR("Game switcher curtain opacity", "Opacité du voile"), TR("Show/hide curtain overlay. Helps UI elements to \nstand out when using transparent backgrounds.", "Afficher un voile pour améliorer la lisibilité\navec les fonds transparents."), curtain_opacity_values, curtain_opacity_labels,
             []() -> std::any{ return CFG_getGameSwitcherCurtain(); },
             [](const std::any &value){ CFG_setGameSwitcherCurtain(std::any_cast<int>(value)); },
@@ -623,6 +629,14 @@ int main(int argc, char *argv[])
             []() { SetBrightness(SETTINGS_DEFAULT_BRIGHTNESS);}},
 
         };
+
+        displayItems.push_back(new MenuItem{ListItemType::Generic,
+            TR("Select + volume brightness", "Luminosité : Select + volume"),
+            TR("Use Select + volume for brightness instead of color temperature.", "Select + volume règle la luminosité au lieu de la température des couleurs."),
+            {false, true}, on_off,
+            []() -> std::any { return CFG_getSelectVolumeBrightness(); },
+            [](const std::any &value) { CFG_setSelectVolumeBrightness(std::any_cast<bool>(value)); },
+            []() { CFG_setSelectVolumeBrightness(CFG_DEFAULT_SELECT_VOLUME_BRIGHTNESS); }});
 
         if(deviceInfo.hasColorTemperature())
         {

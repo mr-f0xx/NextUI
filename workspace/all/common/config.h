@@ -135,6 +135,8 @@ typedef struct
 	bool showMenuAnimations;
 	int showMenuTransitions; // 0=off, 1=snappy, 2=comfy
 	bool showRecents;
+	bool switcherAllRecents;
+	bool selectVolumeBrightness;
 	bool showTools;
 	bool showCollections;
 	bool showGameArt;
@@ -227,6 +229,8 @@ typedef struct
 #define CFG_DEFAULT_SHOWBATTERYPERCENT false
 #define CFG_DEFAULT_SHOWMENUANIMATIONS true
 #define CFG_DEFAULT_SHOWMENUTRANSITIONS TRANSITION_SNAPPY
+#define CFG_DEFAULT_SWITCHER_ALL_RECENTS false
+#define CFG_DEFAULT_SELECT_VOLUME_BRIGHTNESS false
 #define CFG_DEFAULT_SHOWRECENTS true
 #define CFG_DEFAULT_SHOWCOLLECTIONS true
 #define CFG_DEFAULT_SHOWGAMEART true
@@ -373,6 +377,10 @@ void CFG_setShowCollections(bool show);
 bool CFG_getShowGameArt(void);
 void CFG_setShowGameArt(bool show);
 // Use folder background or default background for roms
+bool CFG_getSelectVolumeBrightness(void);
+void CFG_setSelectVolumeBrightness(bool value);
+bool CFG_getSwitcherAllRecents(void);
+void CFG_setSwitcherAllRecents(bool value);
 bool CFG_getRomsUseFolderBackground(void);
 void CFG_setRomsUseFolderBackground(bool);
 // The scaling algorithm used for the game switcher preview image.

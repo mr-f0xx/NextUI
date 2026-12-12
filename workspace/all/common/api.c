@@ -724,33 +724,42 @@ void GFX_setAmbientColor(const void *data, unsigned width, unsigned height, size
 
 	uint32_t dominant_color = GFX_extract_average_color(data, width, height, pitch);
 
-	// the zone indices below are the Brick layout (0/1 = FN keys or sticks,
-	// 2 = top bar, 3 = L/R). Devices with fewer lights simply don't have the
-	// higher ones, so every index has to be checked -- these are writes into
-	// a MAX_LIGHTS array and slot 3 is out of bounds on a 2-light device.
 	int count = LEDS_getCount();
+    static int previous_mode = -1;
+    if (mode != previous_mode) {
+        for (int i = 0; i < count; ++i) lightsAmbient[i] = lightsDefault[i];
+        previous_mode = mode;
+    }
+    /* Brick Pro uses lr for both sticks and rear for the triggers. */
+    if (count == 5 && !strcmp(lightsDefault[3].filename, "lr") &&
+        !strcmp(lightsDefault[4].filename, "rear")) {
+        int selected[5] = {
+            mode == 1 || mode == 3, mode == 1 || mode == 3,
+            mode == 1 || mode == 2 || mode == 5,
+            mode == 1 || mode == 6 || mode == 7,
+            mode == 1 || mode == 4 || mode == 5 || mode == 7
+        };
+        for (int i = 0; i < 5; ++i) if (selected[i]) {
+            lightsAmbient[i].color1 = dominant_color;
+            lightsAmbient[i].effect = 4;
+        }
+        return;
+    }
+    // Brick: FN/stick pair, top bar, and L/R triggers. Smaller devices
+    // only have the pair, so never access beyond their reported count.
+    if ((mode == 1 || mode == 2 || mode == 5) && count > 2) {
+        lightsAmbient[2].color1 = dominant_color;
+        lightsAmbient[2].effect = 4;
+    }
+    if (mode == 1 || mode == 3) {
+        if (count > 0) { lightsAmbient[0].color1 = dominant_color; lightsAmbient[0].effect = 4; }
+        if (count > 1) { lightsAmbient[1].color1 = dominant_color; lightsAmbient[1].effect = 4; }
+    }
+    if ((mode == 1 || mode == 4 || mode == 5) && count > 3) {
+        lightsAmbient[3].color1 = dominant_color;
+        lightsAmbient[3].effect = 4;
+    }
 
-	if ((mode == 1 || mode == 2 || mode == 5) && count > 2)
-	{
-		(lightsAmbient)[2].color1 = dominant_color;
-		(lightsAmbient)[2].effect = 4;
-	}
-	if (mode == 1 || mode == 3)
-	{
-		if (count > 0) {
-			(lightsAmbient)[0].color1 = dominant_color;
-			(lightsAmbient)[0].effect = 4;
-		}
-		if (count > 1) {
-			(lightsAmbient)[1].color1 = dominant_color;
-			(lightsAmbient)[1].effect = 4;
-		}
-	}
-	if ((mode == 1 || mode == 4 || mode == 5) && count > 3)
-	{
-		(lightsAmbient)[3].color1 = dominant_color;
-		(lightsAmbient)[3].effect = 4;
-	}
 }
 
 void GFX_flip(SDL_Surface *screen)
@@ -3954,7 +3963,9 @@ int PAD_tappedBtn(int btn, uint32_t now)
 		ignore_menu = 0;
 		menu_start = now;
 	}
-	else if (PAD_isPressed(btn) && BTN_MOD_BRIGHTNESS == btn && (PAD_justPressed(BTN_MOD_PLUS) || PAD_justPressed(BTN_MOD_MINUS)))
+	if (PAD_isPressed(btn) && (BTN_MOD_BRIGHTNESS == btn || BTN_MOD_COLORTEMP == btn ||
+        (btn == BTN_SELECT && CFG_getSelectVolumeBrightness())) &&
+        (PAD_justPressed(BTN_MOD_PLUS) || PAD_justPressed(BTN_MOD_MINUS)))
 	{
 		ignore_menu = 1;
 	}
@@ -4064,11 +4075,11 @@ void VIB_singlePulse(int strength, int duration_ms)
 void VIB_doublePulse(int strength, int duration_ms, int gap_ms)
 {
 	VIB_setStrength(0);
-	VIB_singlePulse(VIB_scaleStrength(strength), duration_ms);
+	VIB_singlePulse(strength, duration_ms);
 	usleep(gap_ms * 1000);
 	VIB_setStrength(0);
 	usleep(gap_ms * 1000);
-	VIB_singlePulse(VIB_scaleStrength(strength), duration_ms);
+	VIB_singlePulse(strength, duration_ms);
 	usleep(gap_ms * 1000);
 	VIB_setStrength(0);
 }
@@ -4076,15 +4087,15 @@ void VIB_doublePulse(int strength, int duration_ms, int gap_ms)
 void VIB_triplePulse(int strength, int duration_ms, int gap_ms)
 {
 	VIB_setStrength(0);
-	VIB_singlePulse(VIB_scaleStrength(strength), duration_ms);
+	VIB_singlePulse(strength, duration_ms);
 	usleep(gap_ms * 1000);
 	VIB_setStrength(0);
 	usleep(gap_ms * 1000);
-	VIB_singlePulse(VIB_scaleStrength(strength), duration_ms);
+	VIB_singlePulse(strength, duration_ms);
 	usleep(gap_ms * 1000);
 	VIB_setStrength(0);
 	usleep(gap_ms * 1000);
-	VIB_singlePulse(VIB_scaleStrength(strength), duration_ms);
+	VIB_singlePulse(strength, duration_ms);
 	usleep(gap_ms * 1000);
 	VIB_setStrength(0);
 }
@@ -4273,7 +4284,8 @@ void PWR_update(int *_dirty, int *_show_setting, PWR_callback_t before_sleep, PW
 		((!BTN_MOD_VOLUME || !BTN_MOD_BRIGHTNESS || !BTN_MOD_COLORTEMP) && (PAD_justRepeated(BTN_MOD_PLUS) || PAD_justRepeated(BTN_MOD_MINUS))))
 	{
 		setting_shown_at = now;
-		if (PAD_isPressed(BTN_MOD_BRIGHTNESS))
+		if (PAD_isPressed(BTN_MOD_BRIGHTNESS) ||
+            (CFG_getSelectVolumeBrightness() && PAD_isPressed(BTN_SELECT)))
 		{
 			show_setting = 1;
 		}
@@ -4695,6 +4707,15 @@ void LEDS_applyRules()
 	}
 }
 
+/* Only enabled for the Brick Pro's independent sysfs zones. Other platforms
+ * may stage multiple zones and commit on the last one, or share brightness. */
+typedef struct {
+    int valid, brightness, effect, speed, cycles;
+    uint32_t color1, color2;
+    char filename[255];
+} LedHardwareState;
+static LedHardwareState ledHardwareCache[MAX_LIGHTS];
+
 void LEDS_updateLeds(bool indicator_only)
 {
 	if(lights_initialized == 0) {
@@ -4709,8 +4730,17 @@ void LEDS_updateLeds(bool indicator_only)
 		LOG_error("LEDS_updateLeds called but lights is NULL\n");
 		return;
 	}
+    bool cache_zones = lightsize == 5 && !strcmp(lightsDefault[3].filename, "lr") &&
+                       !strcmp(lightsDefault[4].filename, "rear");
 	for (int i = 0; i < lightsize; i++)
 	{
+        LightSettings *current = &(*lights)[i];
+        LedHardwareState *cached = &ledHardwareCache[i];
+        int brightness = indicator_only ? current->inbrightness : current->brightness;
+        if (cache_zones && cached->valid && cached->brightness == brightness &&
+            cached->effect == current->effect && cached->speed == current->speed &&
+            cached->cycles == current->cycles && cached->color1 == current->color1 &&
+            cached->color2 == current->color2 && !strcmp(cached->filename, current->filename)) continue;
 		// set brightness of each led
 		if(indicator_only)
 			PLAT_setLedInbrightness(&(*lights)[i]);
@@ -4721,11 +4751,22 @@ void LEDS_updateLeds(bool indicator_only)
 		PLAT_setLedEffectSpeed(&(*lights)[i]);	// set animation speed
 		PLAT_setLedColor(&(*lights)[i]);		// set color
 		PLAT_setLedEffect(&(*lights)[i]);		// finally set the effect, on trimui devices this also applies the settings
+        if (cache_zones) {
+            cached->valid = 1;
+            cached->brightness = brightness;
+            cached->effect = current->effect;
+            cached->speed = current->speed;
+            cached->cycles = current->cycles;
+            cached->color1 = current->color1;
+            cached->color2 = current->color2;
+            snprintf(cached->filename, sizeof(cached->filename), "%s", current->filename);
+        }
 	}
 }
 
 void LEDS_initLeds()
 {
+    memset(ledHardwareCache, 0, sizeof(ledHardwareCache));
 	PLAT_initLeds(lightsDefault);
 
 	if(!lightsDefault)
