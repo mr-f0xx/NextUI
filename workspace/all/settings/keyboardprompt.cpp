@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "keyboardprompt.hpp"
 
 constexpr int keyboardRows = 5;
@@ -372,9 +373,9 @@ void KeyboardPrompt::drawKeyboard(SDL_Surface *screen, const AppState &state)
     // so we need to compute their width separately
     // compute them here to avoid doing it conditionally for each row
     int shift_width, space_width, enter_width;
-    TTF_SizeUTF8(font.medium, "shift", &shift_width, NULL);
-    TTF_SizeUTF8(font.medium, "space", &space_width, NULL);
-    TTF_SizeUTF8(font.medium, "enter", &enter_width, NULL);
+    TTF_SizeUTF8(font.medium, TR("shift", "maj"), &shift_width, NULL);
+    TTF_SizeUTF8(font.medium, TR("space", "espace"), &space_width, NULL);
+    TTF_SizeUTF8(font.medium, TR("enter", "entrée"), &enter_width, NULL);
     int special_key_width = std::max(shift_width, std::max(space_width, enter_width)) + (column_spacing * 4);
 
     for (int row = 0; row < num_rows; row++)
@@ -409,7 +410,11 @@ void KeyboardPrompt::drawKeyboard(SDL_Surface *screen, const AppState &state)
                 continue;
 
             SDL_Color text_color = (row == state.keyboard.row && col == state.keyboard.col) ? COLOR_BLACK : COLOR_WHITE;
-            SDL_Surface *key_text = TTF_RenderUTF8_Blended(font.medium, key.c_str(), text_color);
+            const char *key_label = key.c_str();
+            if (key == "shift") key_label = TR("shift", "maj");
+            else if (key == "space") key_label = TR("space", "espace");
+            else if (key == "enter") key_label = TR("enter", "entrée");
+            SDL_Surface *key_text = TTF_RenderUTF8_Blended(font.medium, key_label, text_color);
 
             // special keys are not the same width as the other keys
             // so we need to compute their width separately

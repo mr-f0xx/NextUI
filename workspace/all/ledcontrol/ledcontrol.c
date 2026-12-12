@@ -1,4 +1,6 @@
+#include "i18n.h"
 #include <stdbool.h>
+#include <string.h>
 #include <msettings.h>
 
 #include "sdl.h"
@@ -28,6 +30,24 @@ const char *lr_effect_names[] = {
     "Linear", "Breathe", "Interval Breathe", "Static",
     "Blink 1", "Blink 2", "Blink 3", "Rainbow", "Twinkle",
     "Fire", "Glitter", "NeonGlow", "Firefly", "Aurora", "Reactive", "LR Rainbow", "LR Reactive"};
+
+static const char *ledText(const char *text) {
+    if (CFG_getLanguage() != 1 || !text) return text;
+    static const struct { const char *en, *fr; } strings[] = {
+        {"Linear", "Linéaire"}, {"Breathe", "Respiration"}, {"Interval Breathe", "Respiration intermittente"},
+        {"Static", "Fixe"}, {"Blink 1", "Clignotement 1"}, {"Blink 2", "Clignotement 2"},
+        {"Blink 3", "Clignotement 3"}, {"Rainbow", "Arc-en-ciel"}, {"Twinkle", "Scintillement"},
+        {"Fire", "Feu"}, {"Glitter", "Paillettes"}, {"Firefly", "Luciole"},
+        {"Reactive", "Réactif"}, {"Topbar Rainbow", "Arc-en-ciel supérieur"},
+        {"Topbar night", "Nuit supérieure"}, {"LR Rainbow", "Arc-en-ciel L/R"},
+        {"LR Reactive", "Réactif L/R"}, {"Unknown", "Inconnu"},
+        {"F1 key", "Touche F1"}, {"F2 key", "Touche F2"}, {"Top bar", "Barre supérieure"},
+        {"L&R triggers", "Gâchettes L/R"}, {"Joysticks", "Joysticks"}, {"Triggers", "Gâchettes"},
+    };
+    for (size_t i = 0; i < sizeof(strings) / sizeof(strings[0]); ++i)
+        if (!strcmp(text, strings[i].en)) return strings[i].fr;
+    return text;
+}
 
 // Resolves an effect id to the index the platform's effect list holds it at,
 // so left/right walk the list the hardware actually supports. Falls back to the
@@ -270,7 +290,7 @@ int main(int argc, char *argv[])
 
             if (msg_dirty) {
                 GFX_clear(screen);
-                GFX_blitMessage(font.large, "This device has no RGB lights.", screen,
+                GFX_blitMessage(font.large, TR("This device has no RGB lights.", "Cet appareil ne possède pas de LED RVB."), screen,
                     &(SDL_Rect){0, 0, screen->w, screen->h});
                 GFX_blitButtonGroup((char*[]){ "B","BACK", NULL }, 1, screen, 1);
                 GFX_flip(screen);
@@ -374,7 +394,7 @@ int main(int argc, char *argv[])
             int max_width = screen->w - SCALE1(PADDING * 2) - ow;
             // Display light name
             char light_name_text[256];
-            snprintf(light_name_text, sizeof(light_name_text), "%s", lightnames[selected_light]);
+            snprintf(light_name_text, sizeof(light_name_text), "%s", ledText(lightnames[selected_light]));
 
             char title[256];
             int text_width = GFX_truncateText(font.medium, light_name_text, title, max_width, SCALE1(BUTTON_PADDING * 2));
@@ -391,10 +411,10 @@ int main(int argc, char *argv[])
             // this stuff is really not multiplatform at all, need to figure out a way so its not so TrimUI specific
             const char *settings_labels[5]; // Define array with correct size
             if (combinedBrightness) {
-                const char *non_brick_labels[] = {"Effect", "Color", "Speed", "Brightness (All Leds)", "Info brightness (All Leds)"};
+                const char *non_brick_labels[] = {TR("Effect", "Effet"), TR("Color", "Couleur"), TR("Speed", "Vitesse"), TR("Brightness (All Leds)", "Luminosité (toutes les LED)"), TR("Info brightness (All Leds)", "Luminosité info (toutes les LED)")};
                 memcpy(settings_labels, non_brick_labels, sizeof(non_brick_labels)); // Copy values
             } else {
-                const char *brick_labels[] = {"Effect", "Color", "Speed", "Brightness", "Info brightness"};
+                const char *brick_labels[] = {TR("Effect", "Effet"), TR("Color", "Couleur"), TR("Speed", "Vitesse"), TR("Brightness", "Luminosité"), TR("Info brightness", "Luminosité info")};
                 memcpy(settings_labels, brick_labels, sizeof(brick_labels)); // Copy values
             }
             int settings_values[5] = {
@@ -414,7 +434,7 @@ int main(int argc, char *argv[])
                 int y = SCALE1(PADDING + PILL_SIZE * (j + 1));
 
                 if (j == 0) { // Display effect name instead of number
-                    snprintf(setting_text, sizeof(setting_text), "%s: %s", settings_labels[j], effect_name_for(selected_light, settings_values[j]));
+                    snprintf(setting_text, sizeof(setting_text), "%s: %s", settings_labels[j], ledText(effect_name_for(selected_light, settings_values[j])));
                     SDL_Surface *text = TTF_RenderUTF8_Blended(font.medium, setting_text, current_color);
                     int text_width = text->w + SCALE1(BUTTON_PADDING * 2);
                     GFX_blitPill(selected ? ASSET_WHITE_PILL : ASSET_BLACK_PILL, screen,

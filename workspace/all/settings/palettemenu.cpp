@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "palettemenu.hpp"
 
 extern "C" {
@@ -27,12 +28,12 @@ public:
                 name = std::any_cast<std::string>(v);
         }
         if (name.empty())
-            return "Custom";
+            return TR("Custom", "Personnalisé");
         // Show the persisted palette only if it is still available this session.
         for (const auto &v : getValues())
             if (std::any_cast<std::string>(v) == name)
                 return name;
-        return "Custom";
+        return TR("Custom", "Personnalisé");
     }
 
     InputReactionHint handleInput(int &dirty) override
@@ -58,7 +59,7 @@ AbstractMenuItem* buildPaletteMenuItem()
     std::vector<std::any> palette_values;
     std::vector<std::string> palette_labels;
     palette_values.push_back(std::string(""));
-    palette_labels.push_back("Custom");
+    palette_labels.push_back(TR("Custom", "Personnalisé"));
     for (const auto &p : palettes) {
         palette_values.push_back(std::string(p.name));
         palette_labels.push_back(p.name);
@@ -66,19 +67,19 @@ AbstractMenuItem* buildPaletteMenuItem()
 
     // Submenu: a plain list; selecting a row applies it and closes.
     std::vector<AbstractMenuItem *> paletteSubItems;
-    paletteSubItems.push_back(new MenuItem{ListItemType::Button, "Custom", "",
+    paletteSubItems.push_back(new MenuItem{ListItemType::Button, TR("Custom", "Personnalisé"), "",
         [](AbstractMenuItem &) -> InputReactionHint { CFG_selectCustomPalette(); return Exit; }});
     for (const auto &p : palettes) {
         ColorPalette palette = p; // capture a copy for the closure
         paletteSubItems.push_back(new MenuItem{ListItemType::Button, p.name, "",
             [palette](AbstractMenuItem &) -> InputReactionHint { PALETTE_apply(&palette); return Exit; }});
     }
-    auto *paletteSubmenu = new MenuList(MenuItemType::Fixed, "Color Palette", std::move(paletteSubItems));
+    auto *paletteSubmenu = new MenuList(MenuItemType::Fixed, TR("Color Palette", "Palette de couleurs"), std::move(paletteSubItems));
 
     // Selector row. on_set applies the palette named by the cycled value ("" == Custom).
     std::vector<ColorPalette> palettesForSetter = palettes;
-    return new PaletteMenuItem{ListItemType::Generic, "Color Palette",
-        "Pick a predefined color palette or edit the colors below.",
+    return new PaletteMenuItem{ListItemType::Generic, TR("Color Palette", "Palette de couleurs"),
+        TR("Pick a predefined color palette or edit the colors below.", "Choisir une palette ou modifier les couleurs ci-dessous."),
         palette_values, palette_labels,
         []() -> std::any { return std::string(CFG_getPaletteName()); },
         [palettesForSetter](const std::any &v) {
@@ -87,6 +88,6 @@ AbstractMenuItem* buildPaletteMenuItem()
             for (const auto &p : palettesForSetter)
                 if (name == p.name) { PALETTE_apply(&p); return; }
         },
-        []() { CFG_clearPalette(); }, // "Reset to defaults": detach only, colors reset by each color item's own on_reset
+        []() { CFG_clearPalette(); }, // Reset to defaults: detach only, colors reset by each color item's own on_reset
         DeferToSubmenu, paletteSubmenu};
 }

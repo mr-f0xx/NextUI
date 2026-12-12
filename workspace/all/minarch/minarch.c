@@ -120,7 +120,7 @@ void hdmimon(void) {
 		had_hdmi = has_hdmi;
 
 		LOG_info("restarting after HDMI change...\n");
-		Menu_beforeSleep();
+		Menu_prepareForRestart();
 		sleep(1); // cable-seating debounce; the output switch itself happens at next app start
 		show_menu = 0;
 		quit = 1;
@@ -350,6 +350,9 @@ int main(int argc , char* argv[]) {
 	GFX_animateSurfaceOpacity(converted, 0, 0, cw, ch, 255, 0, CFG_getMenuTransitions() ? 200 : 20, 1);
 	SDL_FreeSurface(converted); 
 	
+	if (CFG_getAutoState() && !RA_isHardcoreModeActive()) {
+		if (!Menu_saveAutoState()) LOG_warn("Automatic save failed; previous state retained\n");
+	}
 	Video_cleanup();
 
 	PLAT_clearTurbo();

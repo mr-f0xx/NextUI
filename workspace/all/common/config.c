@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <stdbool.h>
 #include <ctype.h>
 #include <unistd.h>
@@ -9,6 +10,8 @@
 #include "utils.h"
 
 NextUISettings settings = {0};
+// Setters are also used while loading; do not overwrite unread settings.
+static bool loadingSettings = false;
 
 // deprecated
 uint32_t THEME_COLOR1_255;
@@ -77,6 +80,8 @@ void CFG_defaults(NextUISettings *cfg)
         .saveFormat = CFG_DEFAULT_SAVEFORMAT,
         .stateFormat = CFG_DEFAULT_STATEFORMAT,
         .useExtractedFileName = CFG_DEFAULT_EXTRACTEDFILENAME,
+        .quickResume = CFG_DEFAULT_QUICK_RESUME,
+        .autoState = CFG_DEFAULT_AUTO_STATE,
 
         .ntp = CFG_DEFAULT_NTP,
         .currentTimezone = CFG_DEFAULT_TIMEZONE,
@@ -142,6 +147,7 @@ static void setPaletteNameRaw(const char *name);
 
 void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
 {
+    loadingSettings = true;
     CFG_defaults(&settings);
     settings.onFontChange = cb;
     settings.onColorSet = ccb;
@@ -161,6 +167,13 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
         {
             int temp_value;
             uint32_t temp_color;
+            if (strncmp(line, "background=", 11) == 0)
+            {
+                char *value = line + 11;
+                value[strcspn(value, "\r\n")] = 0;
+                CFG_setBackgroundFile(value);
+                continue;
+            }
             if (strncmp(line, "font=", 5) == 0)
             {
                 char *value = line + 5;
@@ -336,6 +349,14 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
                 CFG_setStateFormat(temp_value);
                 continue;
             }
+            if (sscanf(line, "quickResume=%i", &temp_value) == 1) {
+                CFG_setQuickResume((bool)temp_value);
+                continue;
+            }
+            if (sscanf(line, "autoState=%i", &temp_value) == 1) {
+                CFG_setAutoState((bool)temp_value);
+                continue;
+            }
             if (sscanf(line, "useExtractedFileName=%i", &temp_value) == 1)
             {
                 CFG_setUseExtractedFileName((bool)temp_value);
@@ -375,6 +396,11 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
             if (sscanf(line, "wifi=%i", &temp_value) == 1)
             {
                 CFG_setWifi((bool)temp_value);
+                continue;
+            }
+            if (sscanf(line, "language=%i", &temp_value) == 1)
+            {
+                CFG_setLanguage(temp_value);
                 continue;
             }
             if (sscanf(line, "defaultView=%i", &temp_value) == 1)
@@ -529,6 +555,8 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
         fclose(file);
     }
 
+    loadingSettings = false;
+
     // load gfx related stuff until we drop the indirection
     CFG_setColor(1, CFG_getColor(COLOR_MAIN));
     CFG_setColor(2, CFG_getColor(COLOR_ACCENT));
@@ -540,6 +568,41 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
     // avoid reloading the font if not neccessary
     if (!fontLoaded)
         CFG_setFontFile(CFG_getFontFile());
+}
+
+/* Only filenames in the SD card Backgrounds directory can be persisted. */
+static bool validBackgroundFile(const char *name)
+{
+    if (!name || !name[0]) return true;
+    size_t len = strlen(name);
+    if (len > 200 || name[0] == '.') return false;
+    for (size_t i = 0; i < len; ++i)
+        if (name[i] == '/' || name[i] == '\\' || (unsigned char)name[i] < 32 || (unsigned char)name[i] == 127) return false;
+    return (len > 4 && (!strcasecmp(name + len - 4, ".png") || !strcasecmp(name + len - 4, ".jpg"))) ||
+           (len > 5 && !strcasecmp(name + len - 5, ".jpeg"));
+}
+
+const char* CFG_getBackgroundFile(void) { return settings.backgroundFile; }
+
+void CFG_setBackgroundFile(const char *filename)
+{
+    if (!validBackgroundFile(filename)) return;
+    snprintf(settings.backgroundFile, sizeof(settings.backgroundFile), "%s", filename ? filename : "");
+    CFG_sync();
+}
+
+int CFG_getBackgroundPath(char *path, size_t path_size)
+{
+    if (!path || path_size == 0) return 0;
+    path[0] = '\0';
+    if (settings.backgroundFile[0]) {
+        int len = snprintf(path, path_size, "%s/Backgrounds/%s", SDCARD_PATH, settings.backgroundFile);
+        if (len >= 0 && (size_t)len < path_size && access(path, R_OK) == 0) return 1;
+    }
+    int len = snprintf(path, path_size, "%s/bg.png", SDCARD_PATH);
+    if (len >= 0 && (size_t)len < path_size && access(path, R_OK) == 0) return 1;
+    path[0] = '\0';
+    return 0;
 }
 
 const char* CFG_getFontFile(void)
@@ -914,6 +977,11 @@ void CFG_setStateFormat(int f)
     CFG_sync();
 }
 
+bool CFG_getQuickResume(void) { return settings.quickResume; }
+void CFG_setQuickResume(bool enabled) { settings.quickResume = enabled; CFG_sync(); }
+bool CFG_getAutoState(void) { return settings.autoState; }
+void CFG_setAutoState(bool enabled) { settings.autoState = enabled; CFG_sync(); }
+
 bool CFG_getUseExtractedFileName(void)
 {
     return settings.useExtractedFileName;
@@ -974,6 +1042,16 @@ void CFG_setWifi(bool on)
 {
     settings.wifi = on;
     CFG_sync();
+}
+
+int CFG_getLanguage(void)
+{
+    return settings.language;
+}
+
+void CFG_setLanguage(int language)
+{
+    settings.language = (language == 1) ? 1 : 0;
 }
 
 int CFG_getDefaultView(void)
@@ -1600,6 +1678,7 @@ void CFG_get(const char *key, char *value)
 
 void CFG_sync(void)
 {
+    if (loadingSettings) return;
     // write to file
     char settingsPath[MAX_PATH];
     const char *shared_userdata = getenv("SHARED_USERDATA_PATH");
@@ -1626,6 +1705,7 @@ void CFG_sync(void)
     else
         fprintf(file, "font=%s\n", settings.fontFile);
     fprintf(file, "palette=%s\n", settings.paletteName);
+    fprintf(file, "background=%s\n", settings.backgroundFile);
     fprintf(file, "color1=0x%08X\n", settings.color1_255);
     fprintf(file, "color2=0x%08X\n", settings.color2_255);
     fprintf(file, "color3=0x%08X\n", settings.color3_255);
@@ -1654,6 +1734,8 @@ void CFG_sync(void)
     fprintf(file, "saveFormat=%i\n", settings.saveFormat);
     fprintf(file, "stateFormat=%i\n", settings.stateFormat);
     fprintf(file, "useExtractedFileName=%i\n", settings.useExtractedFileName);
+    fprintf(file, "quickResume=%i\n", settings.quickResume);
+    fprintf(file, "autoState=%i\n", settings.autoState);
     fprintf(file, "muteLeds=%i\n", settings.muteLeds);
     fprintf(file, "fn1action=%s\n", settings.fnAction[0]);
     fprintf(file, "fn2action=%s\n", settings.fnAction[1]);
@@ -1661,6 +1743,7 @@ void CFG_sync(void)
     fprintf(file, "artWidth=%i\n", (int)(settings.gameArtWidth * 100));
     fprintf(file, "wifi=%i\n", settings.wifi);
     fprintf(file, "defaultView=%i\n", settings.defaultView);
+    fprintf(file, "language=%i\n", settings.language);
     fprintf(file, "quickSwitcherUi=%i\n", settings.showQuickSwitcherUi);
     fprintf(file, "wifiDiagnostics=%i\n", settings.wifiDiagnostics);
     fprintf(file, "bluetooth=%i\n", settings.bluetooth);

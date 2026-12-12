@@ -5,6 +5,9 @@ typedef struct MenuList MenuList; // forward declaration (full def in minarch_fr
 void Menu_init(void);
 void Menu_quit(void);
 void Menu_beforeSleep(void);
+void Menu_prepareForRestart(void);
+int Menu_saveAutoState(void);
+void Menu_restoreDiscForSlot(int slot);
 void Menu_afterSleep(void);
 int  Menu_options(MenuList* list);
 void Menu_screenshot(void);

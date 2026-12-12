@@ -2,6 +2,7 @@
 #define __CONFIG_H__
 
 #include <stdint.h>
+#include <stddef.h>
 #include <stdbool.h>
 
 // portability, deprecated
@@ -103,6 +104,7 @@ typedef struct
 {
 	// Theme
 	char fontFile[256];
+	char backgroundFile[201]; // filename in /Backgrounds; empty selects the legacy default
 	int fontStyle; // 0x00 = TTF_STYLE_NORMAL, 0x01 = TTF_STYLE_BOLD, etc.
 	uint32_t color1_255; // not screen mapped
 	uint32_t color2_255; // not screen mapped
@@ -140,6 +142,7 @@ typedef struct
 	bool romsUseFolderBackground;
 	bool showQuickSwitcherUi;
 	int defaultView;
+	int language; // 0 = English, 1 = French
 
 	// Mute switch
 	bool muteLeds;
@@ -158,6 +161,8 @@ typedef struct
 	int saveFormat;
 	int stateFormat;
 	bool useExtractedFileName;
+	bool quickResume;
+	bool autoState;
 
 	// Haptic
 	bool haptics;
@@ -236,6 +241,8 @@ typedef struct
 #define CFG_DEFAULT_SAVEFORMAT SAVE_FORMAT_SAV
 #define CFG_DEFAULT_STATEFORMAT STATE_FORMAT_SAV
 #define CFG_DEFAULT_EXTRACTEDFILENAME false
+#define CFG_DEFAULT_QUICK_RESUME true
+#define CFG_DEFAULT_AUTO_STATE false
 #define CFG_DEFAULT_MUTELEDS false
 #define CFG_DEFAULT_FN_ACTION "" // unassigned
 #define CFG_DEFAULT_GAMEARTWIDTH 0.45
@@ -286,6 +293,10 @@ void CFG_get(const char *key, char * value);
 // The font filename to use as the UI font.
 // Built-in: "font1.ttf" (Next, default), "font2.ttf" (OG)
 // Custom fonts go in RES_PATH alongside built-in fonts.
+const char* CFG_getBackgroundFile(void);
+void CFG_setBackgroundFile(const char *filename);
+int CFG_getBackgroundPath(char *path, size_t path_size);
+
 const char* CFG_getFontFile(void);
 void CFG_setFontFile(const char* filename);
 // The font style to use for the UI font.
@@ -381,6 +392,11 @@ void CFG_setSaveFormat(int);
 int CFG_getStateFormat(void);
 void CFG_setStateFormat(int);
 // use extracted file name instead of archive name (for cores that do not support archives natively)
+bool CFG_getQuickResume(void);
+void CFG_setQuickResume(bool enabled);
+bool CFG_getAutoState(void);
+void CFG_setAutoState(bool enabled);
+
 bool CFG_getUseExtractedFileName(void);
 void CFG_setUseExtractedFileName(bool);
 // Enable/disable mute also shutting off LEDs.
@@ -405,6 +421,9 @@ void CFG_setShowFolderNamesAtRoot(bool show);
 bool CFG_getWifi(void);
 void CFG_setWifi(bool on);
 // Default view on boot
+int CFG_getLanguage(void);
+void CFG_setLanguage(int language);
+
 int CFG_getDefaultView(void);
 void CFG_setDefaultView(int view);
 // Quick switcher UI painting on/off

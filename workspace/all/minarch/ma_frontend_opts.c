@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "ma_internal.h"
 #include "ma_frontend_opts.h"
 #include "ma_cheats.h"
@@ -54,6 +55,57 @@ static MenuList OptionFrontend_menu = {
 	.on_change = OptionFrontend_optionChanged,
 	.items = NULL,
 };
+/* These strings belong to MinArch, unlike descriptions supplied by cores. */
+static const char *frontend_names_fr[FE_OPT_COUNT] = {
+    [FE_OPT_SCALING] = "Mise à l’échelle", [FE_OPT_RESAMPLING] = "Qualité audio",
+    [FE_OPT_AMBIENT] = "Éclairage ambiant", [FE_OPT_EFFECT] = "Effet d’écran",
+    [FE_OPT_OVERLAY] = "Superposition", [FE_OPT_SCREENX] = "Décalage horizontal",
+    [FE_OPT_SCREENY] = "Décalage vertical", [FE_OPT_SHARPNESS] = "Netteté",
+    [FE_OPT_SYNC_REFERENCE] = "Synchronisation", [FE_OPT_OVERCLOCK] = "Vitesse du processeur",
+    [FE_OPT_DEBUG] = "Informations de débogage", [FE_OPT_MAXFF] = "Vitesse d’avance maximale",
+    [FE_OPT_FF_AUDIO] = "Son en avance rapide", [FE_OPT_REWIND_ENABLE] = "Retour en arrière",
+    [FE_OPT_REWIND_BUFFER] = "Mémoire de retour (Mo)", [FE_OPT_REWIND_GRANULARITY] = "Intervalle de retour",
+    [FE_OPT_REWIND_COMPRESSION] = "Compression du retour", [FE_OPT_REWIND_COMPRESSION_ACCEL] = "Vitesse de compression",
+    [FE_OPT_REWIND_AUDIO] = "Son du retour en arrière",
+};
+static const char *frontend_desc_fr[FE_OPT_COUNT] = {
+    [FE_OPT_SCALING] = "Natif : mise à l’échelle entière. Aspect : proportions du cœur.\nPlein écran : remplit l’écran. Recadré : image rognée.",
+    [FE_OPT_RESAMPLING] = "Une qualité supérieure utilise davantage le processeur.",
+    [FE_OPT_AMBIENT] = "Adapter les LED aux couleurs à l’écran.",
+    [FE_OPT_EFFECT] = "Grille : écran LCD. Lignes : écran cathodique.\nCes effets sont optimaux à l’échelle native.",
+    [FE_OPT_OVERLAY] = "Choisir une image PNG dans le dossier Overlays.",
+    [FE_OPT_SCREENX] = "Décalage horizontal en pixels.", [FE_OPT_SCREENY] = "Décalage vertical en pixels.",
+    [FE_OPT_SHARPNESS] = "Le filtre linéaire lisse l’image, surtout à haute résolution.",
+    [FE_OPT_SYNC_REFERENCE] = "Choisir la fréquence de référence : automatique, écran ou cœur.",
+    [FE_OPT_OVERCLOCK] = "Choisir la vitesse du processeur. Auto est recommandé.",
+    [FE_OPT_DEBUG] = "Afficher les images par seconde, la charge et la résolution.",
+    [FE_OPT_MAXFF] = "Vitesse maximale de l’avance rapide, selon le jeu et le cœur.",
+    [FE_OPT_FF_AUDIO] = "Activer ou couper le son en avance rapide.",
+    [FE_OPT_REWIND_ENABLE] = "Activer le retour en arrière. Affectez-lui un raccourci.\nUtilise davantage de mémoire et de processeur.",
+    [FE_OPT_REWIND_BUFFER] = "Mémoire réservée aux états du retour en arrière.",
+    [FE_OPT_REWIND_GRANULARITY] = "Intervalle entre les états : plus court est plus fluide,\nmais utilise plus de mémoire et de processeur.",
+    [FE_OPT_REWIND_COMPRESSION] = "Compresser les états pour économiser la mémoire.",
+    [FE_OPT_REWIND_COMPRESSION_ACCEL] = "Accélération LZ4 : une valeur faible compresse mieux. ",
+    [FE_OPT_REWIND_AUDIO] = "Activer ou couper le son pendant le retour en arrière.",
+};
+
+static char *frontendValueFrench(char *value) {
+    static const struct { const char *en; char *fr; } translations[] = {
+        {"Off", "Désactivé"}, {"On", "Activé"}, {"None", "Aucun"},
+        {"Low", "Faible"}, {"Medium", "Moyen"}, {"High", "Élevé"},
+        {"Native", "Natif"}, {"Aspect Screen", "Aspect écran"},
+        {"Fullscreen", "Plein écran"}, {"Cropped", "Recadré"},
+        {"Screen", "Écran"}, {"All", "Tout"}, {"Top", "Haut"},
+        {"Line", "Lignes"}, {"Grid", "Grille"}, {"Auto", "Auto"},
+        {"1 (best ratio)", "1 (meilleur taux)"}, {"2 (default)", "2 (défaut)"},
+        {"4 (fast)", "4 (rapide)"}, {"8 (faster)", "8 (plus rapide)"},
+        {"12 (fastest)", "12 (maximum)"},
+    };
+    for (size_t i = 0; i < sizeof(translations) / sizeof(translations[0]); ++i)
+        if (!strcmp(value, translations[i].en)) return translations[i].fr;
+    return value;
+}
+
 int OptionFrontend_openMenu(MenuList* list, int i) {
 	if (OptionFrontend_menu.items==NULL) {
 		// TODO: where do I free this? I guess I don't :sweat_smile:
@@ -77,10 +129,23 @@ int OptionFrontend_openMenu(MenuList* list, int i) {
 			Option* option = config.frontend.enabled_options[j];
 			MenuItem* item = &OptionFrontend_menu.items[j];
 			item->key = option->key;
-			item->name = option->name;
-			item->desc = option->desc;
+			int frontend_index = (int)(option - config.frontend.options);
+			item->name = CFG_getLanguage() == 1 && frontend_names_fr[frontend_index]
+			    ? (char *)frontend_names_fr[frontend_index] : option->name;
+			item->desc = CFG_getLanguage() == 1 && frontend_desc_fr[frontend_index]
+			    ? (char *)frontend_desc_fr[frontend_index] : option->desc;
 			item->value = option->value;
 			item->values = option->labels;
+			/* Never translate overlay file names or the actual saved values. */
+			if (CFG_getLanguage() == 1 && frontend_index != FE_OPT_OVERLAY && option->labels) {
+				int n = 0;
+				while (option->labels[n]) ++n;
+				char **labels = calloc(n + 1, sizeof(*labels));
+				if (labels) {
+					for (int k = 0; k < n; ++k) labels[k] = frontendValueFrench(option->labels[k]);
+					item->values = labels;
+				}
+			}
 		}
 	}
 	else {
@@ -216,10 +281,10 @@ int OptionEmulator_openMenu(MenuList* list, int index) {
 	}
 	else {
 		if (list->category) {
-			Menu_message("This category has no options.", (char*[]){ "B","BACK", NULL });
+			Menu_message(TR("This category has no options.", "Cette catégorie ne contient aucune option."), (char*[]){ "B","BACK", NULL });
 		}
 		else {
-			Menu_message("This core has no options.", (char*[]){ "B","BACK", NULL });
+			Menu_message(TR("This core has no options.", "Ce cœur ne contient aucune option."), (char*[]){ "B","BACK", NULL });
 		}
 	}
 
@@ -292,6 +357,7 @@ static MenuList OptionControls_menu = {
 };
 
 int OptionControls_openMenu(MenuList* list, int i) {
+	OptionControls_menu.desc = TR("Press A to set and X to clear.\nSupports single button and MENU+button.", "A : affecter, X : effacer.\nBouton seul ou MENU + bouton.");
 	LOG_info("OptionControls_openMenu\n");
 
 	if (OptionControls_menu.items==NULL) {
@@ -302,8 +368,8 @@ int OptionControls_openMenu(MenuList* list, int i) {
 
 		if (has_custom_controllers) {
 			MenuItem* item = &OptionControls_menu.items[k++];
-			item->name = "Controller";
-			item->desc = "Select the type of controller.";
+			item->name = TR("Controller", "Manette");
+			item->desc = TR("Select the type of controller.", "Choisir le type de manette.");
 			item->value = gamepad_type;
 			item->values = gamepad_labels;
 			item->on_change = OptionControls_optionChanged;
@@ -393,13 +459,29 @@ static MenuList OptionShortcuts_menu = {
 };
 char* getSaveDesc(void) {
 	switch (config.loaded) {
-		case CONFIG_NONE:		return "Using defaults."; break;
-		case CONFIG_CONSOLE:	return "Using console config."; break;
-		case CONFIG_GAME:		return "Using game config."; break;
+		case CONFIG_NONE:		return TR("Using defaults.", "Valeurs par défaut."); break;
+		case CONFIG_CONSOLE:	return TR("Using console config.", "Configuration de la console."); break;
+		case CONFIG_GAME:		return TR("Using game config.", "Configuration du jeu."); break;
 	}
 	return NULL;
 }
+static char *shortcutName(int id, char *fallback) {
+    static char *names[SHORTCUT_COUNT] = {
+        [SHORTCUT_SAVE_STATE] = "Sauvegarder l’état", [SHORTCUT_LOAD_STATE] = "Charger l’état",
+        [SHORTCUT_RESET_GAME] = "Réinitialiser le jeu", [SHORTCUT_SAVE_QUIT] = "Sauver et quitter",
+        [SHORTCUT_CYCLE_SCALE] = "Changer l’échelle", [SHORTCUT_CYCLE_EFFECT] = "Changer l’effet",
+        [SHORTCUT_TOGGLE_FF] = "Activer l’avance rapide", [SHORTCUT_HOLD_FF] = "Maintenir l’avance rapide",
+        [SHORTCUT_TOGGLE_REWIND] = "Activer le retour", [SHORTCUT_HOLD_REWIND] = "Maintenir le retour",
+        [SHORTCUT_GAMESWITCHER] = "Changer de jeu", [SHORTCUT_SCREENSHOT] = "Capture d’écran",
+        [SHORTCUT_TOGGLE_TURBO_A] = "Turbo A", [SHORTCUT_TOGGLE_TURBO_B] = "Turbo B",
+        [SHORTCUT_TOGGLE_TURBO_X] = "Turbo X", [SHORTCUT_TOGGLE_TURBO_Y] = "Turbo Y",
+        [SHORTCUT_TOGGLE_TURBO_L] = "Turbo L", [SHORTCUT_TOGGLE_TURBO_L2] = "Turbo L2",
+        [SHORTCUT_TOGGLE_TURBO_R] = "Turbo R", [SHORTCUT_TOGGLE_TURBO_R2] = "Turbo R2",
+    };
+    return CFG_getLanguage() == 1 && id >= 0 && id < SHORTCUT_COUNT && names[id] ? names[id] : fallback;
+}
 int OptionShortcuts_openMenu(MenuList* list, int i) {
+	OptionShortcuts_menu.desc = TR("Press A to set and X to clear.\nSupports single button and MENU+button.", "A : affecter, X : effacer.\nBouton seul ou MENU + bouton.");
 	if (OptionShortcuts_menu.items==NULL) {
 		// TODO: where do I free this? I guess I don't :sweat_smile:
 		OptionShortcuts_menu.items = calloc(SHORTCUT_COUNT+1, sizeof(MenuItem));
@@ -407,7 +489,7 @@ int OptionShortcuts_openMenu(MenuList* list, int i) {
 			ButtonMapping* button = &config.shortcuts[j];
 			MenuItem* item = &OptionShortcuts_menu.items[j];
 			item->id = j;
-			item->name = button->name;
+			item->name = shortcutName(j, button->name);
 			item->desc = NULL;
 			item->value = button->local + 1;
 			if (button->mod) item->value += LOCAL_BUTTON_COUNT;
@@ -432,18 +514,18 @@ static int OptionSaveChanges_onConfirm(MenuList* list, int i) {
 	switch (i) {
 		case 0: {
 			Config_write(CONFIG_WRITE_ALL);
-			message = "Saved for console.";
+			message = TR("Saved for console.", "Enregistré pour la console.");
 			break;
 		}
 		case 1: {
 			Config_write(CONFIG_WRITE_GAME);
-			message = "Saved for game.";
+			message = TR("Saved for game.", "Enregistré pour le jeu.");
 			break;
 		}
 		default: {
 			Config_restore();
-			if (config.loaded) message = "Restored console defaults.";
-			else message = "Restored defaults.";
+			if (config.loaded) message = TR("Restored console defaults.", "Paramètres de la console rétablis.");
+			else message = TR("Restored defaults.", "Valeurs par défaut rétablies.");
 			break;
 		}
 	}
@@ -464,6 +546,9 @@ static MenuList OptionSaveChanges_menu = {
 int OptionSaveChanges_openMenu(MenuList* list, int i) {
 	OptionSaveChanges_updateDesc();
 	OptionSaveChanges_menu.desc = getSaveDesc();
+	OptionSaveChanges_menu.items[0].name = TR("Save for console", "Enregistrer pour la console");
+	OptionSaveChanges_menu.items[1].name = TR("Save for game", "Enregistrer pour le jeu");
+	OptionSaveChanges_menu.items[2].name = TR("Restore defaults", "Rétablir les valeurs par défaut");
 	Menu_options(&OptionSaveChanges_menu);
 	return MENU_CALLBACK_NOP;
 }
@@ -480,7 +565,7 @@ static int OptionCheats_optionChanged(MenuList* list, int i) {
 	// Block enabling cheats in RetroAchievements hardcore mode
 	if (RA_isHardcoreModeActive() && item->value) {
 		LOG_info("Cheat enable blocked - hardcore mode active\n");
-		Notification_push(NOTIFICATION_ACHIEVEMENT, "Cheats disabled in Hardcore mode", NULL);
+		Notification_push(NOTIFICATION_ACHIEVEMENT, TR("Cheats disabled in Hardcore mode", "Codes de triche désactivés en mode Hardcore"), NULL);
 		item->value = 0; // Revert the toggle
 		return MENU_CALLBACK_NOP;
 	}
@@ -549,12 +634,12 @@ int OptionCheats_openMenu(MenuList* list, int i) {
 		int count = 0;
 		Cheat_getPaths(paths, &count);
 
-		// concatenate all paths into one string, and prepend title "No cheat file loaded.\n\n"
+		// concatenate all paths into one string, and prepend title TR("No cheat file loaded.\n\n", "Aucun fichier de triche chargé.\n\n")
 		// each path on its own line, and remove the absolute path prefix
 		char cheats_path[CHEAT_MAX_LIST_LENGTH] = {0};
 
 		// prepend title with bounds checking
-		const char* title = "No cheat file loaded.\n\n";
+		const char* title = TR("No cheat file loaded.\n\n", "Aucun fichier de triche chargé.\n\n");
 		size_t title_len = strlen(title);
 
 		strcpy(cheats_path, title);  // Use strcpy for first string
@@ -646,7 +731,7 @@ static int OptionPragmas_openMenu(MenuList* list, int i) {
 	if (PragmasOptions_menu.items[0].name) {
 		Menu_options(&PragmasOptions_menu);
 	} else {
-		Menu_message("No extra settings found", (char*[]){"B", "BACK", NULL});
+		Menu_message(TR("No extra settings found", "Aucun paramètre supplémentaire"), (char*[]){"B", "BACK", NULL});
 	}
 
 	return MENU_CALLBACK_NOP;
@@ -692,7 +777,7 @@ int OptionShaders_openMenu(MenuList* list, int i) {
 
 	// Check if folder read failed or no files found
 	if (!filelist || filecount == 0) {
-		Menu_message("No shaders available\n/Shaders folder or shader files not found", (char*[]){"B", "BACK", NULL});
+		Menu_message(TR("No shaders available\n/Shaders folder or shader files not found", "Aucun shader disponible\nDossier /Shaders ou fichiers introuvables"), (char*[]){"B", "BACK", NULL});
 		return MENU_CALLBACK_NOP;
 	}
 
@@ -721,7 +806,7 @@ int OptionShaders_openMenu(MenuList* list, int i) {
 	if (ShaderOptions_menu.items[0].name) {
 		Menu_options(&ShaderOptions_menu);
 	} else {
-		Menu_message("No shaders available\n/Shaders folder or shader files not found", (char*[]){"B", "BACK", NULL});
+		Menu_message(TR("No shaders available\n/Shaders folder or shader files not found", "Aucun shader disponible\nDossier /Shaders ou fichiers introuvables"), (char*[]){"B", "BACK", NULL});
 	}
 
 	return MENU_CALLBACK_NOP;

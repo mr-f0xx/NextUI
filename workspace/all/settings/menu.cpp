@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "menu.hpp"
 
 extern "C"
@@ -859,7 +860,7 @@ void MenuList::drawMain(SDL_Surface *surface, const SDL_Rect &dst, const SDL_Rec
     }
     else
     {
-        GFX_blitMessageCPP(font.large, "Empty folder", surface, dst);
+        GFX_blitMessageCPP(font.large, TR("Empty folder", "Dossier vide"), surface, dst);
     }
 }
 
