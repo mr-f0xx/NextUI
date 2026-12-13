@@ -2338,6 +2338,16 @@ static void Redesign_setRoot(enum MenuTab tab) {
     top = root;
 }
 
+/* Starting the redesigned view in a restored Settings/Tools directory hides
+ * the tab strip, because tabs only operate at the root. Start at Home instead;
+ * the classic mode still restores the last directory as before. */
+static void Redesign_openHome(void) {
+    if (!stack || !stack->count) return;
+    while (stack->count > 1) DirectoryArray_pop(stack);
+    top = stack->items[0];
+    Redesign_setRoot(MENU_TAB_HOME);
+}
+
 static void Redesign_switchTab(int direction) {
     if (stack->count != 1) return;
     redesign_positions[redesign_tab] = (MenuTabSelection){top->selected, top->start, top->end};
@@ -2349,7 +2359,9 @@ static void Redesign_switchTab(int direction) {
 static void Redesign_text(SDL_Surface *dst, const char *label, SDL_Rect rect, int selected) {
     if (!label || rect.w <= 0 || rect.h <= 0) return;
     char textbuf[256];
-    GFX_getTextWidth(font.large, (char *)label, textbuf, rect.w, 0);
+    // GFX_getTextWidth copies its input without a size bound; a long ROM
+    // alias can otherwise overflow this buffer before we draw any frame.
+    snprintf(textbuf, sizeof(textbuf), "%s", label);
     SDL_Color color = selected ? (SDL_Color){255,255,255,255} : (SDL_Color){210,215,224,255};
     SDL_LockMutex(fontMutex);
     SDL_Surface *text = TTF_RenderUTF8_Blended(font.large, textbuf, color);
@@ -2400,6 +2412,13 @@ static void Redesign_backdrop(Entry *entry, SDL_Rect target) {
 }
 
 static void Redesign_draw(int layout) {
+    // A refreshed directory can be shorter than the saved selection.
+    MenuTabSelection safe = MenuTabs_clamp(
+        (MenuTabSelection){top->selected, top->start, top->end},
+        top->entries->count, MAIN_ROW_COUNT);
+    top->selected = safe.selected;
+    top->start = safe.start;
+    top->end = safe.end;
     const int w = screen->w, h = screen->h;
     const int margin = MAX(6, w / 40);
     const int top_y = MAX(SCALE1(PILL_SIZE), h / 8);
@@ -2427,7 +2446,10 @@ static void Redesign_draw(int layout) {
     int count = top->entries->count, selected = top->selected;
     if (!count) {
         SDL_Rect r = {margin, y, w - 2 * margin, available};
-        Redesign_text(screen, TR("Nothing here yet", "Rien pour le moment"), r, 0);
+        const char *empty = stack->count == 1 && redesign_tab == MENU_TAB_HOME
+            ? TR("No recent games. Press R1 for Consoles.", "Aucun jeu recent. R1 pour les consoles.")
+            : TR("Nothing here yet", "Rien pour le moment");
+        Redesign_text(screen, empty, r, 0);
     } else if (layout == 2 || layout == 3) {
         int columns = 3, rows = layout == 2 ? 2 : 1;
         int cell_w = (w - margin * (columns + 1)) / columns;
@@ -2476,6 +2498,10 @@ int main (int argc, char *argv[]) {
 // LOG_info("- graphics init: %lu\n", SDL_GetTicks() - main_begin);
 
 	PAD_init();
+    // Recovery for an unusable optional layout. This affects only this
+    // process: the user can return to Settings without losing their choice.
+    PAD_poll();
+    int classic_safe_start = PAD_isPressed(BTN_B);
 	// LOG_info("- input init: %lu\n", SDL_GetTicks() - main_begin);
 	VIB_init();
 	PWR_init();
@@ -2485,10 +2511,15 @@ int main (int argc, char *argv[]) {
 	// start my threaded image loader :D
 	initImageLoaderPool();
 	Menu_init();
-    int redesigned_layout = CFG_getMenuLayout();
+    int redesigned_layout = classic_safe_start ? 0 : CFG_getMenuLayout();
+    LOG_info("Launcher layout: configured=%d active=%d safe-start=%d\n",
+             CFG_getMenuLayout(), redesigned_layout, classic_safe_start);
     if (redesigned_layout) {
+        LOG_info("Redesigned launcher: building tabs\n");
         Redesign_refreshTabs();
-        if (stack->count == 1) Redesign_setRoot(MENU_TAB_HOME);
+        Redesign_openHome();
+        LOG_info("Redesigned launcher: tabs=%d depth=%d entries=%d\n",
+                 redesign_tab_count, stack->count, top->entries->count);
     }
 	buildSwitcherRecents();
 	int qm_row = 0;
@@ -3229,7 +3260,13 @@ int main (int argc, char *argv[]) {
                 folderbgchanged = 0;
                 thumbchanged = 0;
                 animationdirection = ANIM_NONE;
+                static int logged_first_redesign = 0;
+                if (!logged_first_redesign) LOG_info("Redesigned launcher: drawing first frame\n");
                 Redesign_draw(redesigned_layout);
+                if (!logged_first_redesign) {
+                    LOG_info("Redesigned launcher: first frame drawn\n");
+                    logged_first_redesign = 1;
+                }
                 lastScreen = SCREEN_GAMELIST;
             }
 			else { // if currentscreen == SCREEN_GAMELIST
@@ -3510,8 +3547,16 @@ int main (int argc, char *argv[]) {
 				}
 				SDL_UnlockMutex(animMutex);
 			}
-			if(!startgame) // dont flip if game gonna start
+			if(!startgame) { // dont flip if game gonna start
 				GFX_flip(screen);
+                if (redesigned_layout && currentScreen == SCREEN_GAMELIST) {
+                    static int logged_first_flip = 0;
+                    if (!logged_first_flip) {
+                        LOG_info("Redesigned launcher: first frame presented (%dx%d)\n", screen->w, screen->h);
+                        logged_first_flip = 1;
+                    }
+                }
+            }
 
 			dirty = 0;
 		} else if((!redesigned_layout || currentScreen != SCREEN_GAMELIST) && (getAnimationDraw() || folderbgchanged || thumbchanged || is_scrolling)) {

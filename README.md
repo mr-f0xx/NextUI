@@ -210,3 +210,8 @@ This is an adaptation inspired by nx-handheld, not a pixel-identical port: Home
 currently shows recents rather than its pinned dashboard, and the layouts use
 NextUI's existing assets and launch behavior. Device rendering and controls
 still require hardware verification.
+
+If a redesigned layout prevents the launcher from being used, hold **B** while
+the launcher starts to use Classic for that session. This recovery shortcut
+is available in builds containing the launcher recovery change; it does not
+change your saved layout setting. You can then choose Classic in Settings.

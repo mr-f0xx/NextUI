@@ -38,6 +38,7 @@ static void *fontMutex;
 static Array *Array_new(void) { Array *a=calloc(1,sizeof(*a)); a->items=calloc(4,sizeof(void*)); return a; }
 static Array *items(int n) { Array *a=Array_new(); for(int i=0;i<n;i++) { Entry *e=calloc(1,sizeof(*e)); e->name=strdup("Game"); e->path=strdup("/Roms/game.gba"); a->items[a->count++]=e; } return a; }
 static void EntryArray_free(Array *a) { for(int i=0;i<a->count;i++){Entry *e=a->items[i];free(e->name);free(e->path);free(e);}free(a->items);free(a); }
+static void DirectoryArray_pop(Array *a) { Directory *d=a->items[--a->count]; EntryArray_free(d->entries); free(d->alphas); free(d); }
 static IntArray *IntArray_new(void) { return calloc(1,sizeof(IntArray)); }
 static void IntArray_free(IntArray *a) { free(a); }
 static void IntArray_push(IntArray *a, int v) { assert(a->count<27); a->items[a->count++]=v; }
@@ -50,7 +51,6 @@ static int MenuArt_gamePath(const char*a,char*b,size_t c,int(*d)(const char*)){(
 static int SDL_MapRGB(void *f,int r,int g,int b){(void)f;(void)r;(void)g;(void)b;return 0;}
 static void SDL_FillRect(SDL_Surface*a,SDL_Rect*b,int c){(void)a;(void)b;(void)c;}
 static void SDL_LockMutex(void *p){(void)p;} static void SDL_UnlockMutex(void *p){(void)p;}
-static int GFX_getTextWidth(void*f,const char*in,char*out,int w,int p){(void)f;(void)w;(void)p;snprintf(out,256,"%s",in);return 1;}
 static SDL_Surface *TTF_RenderUTF8_Blended(void*f,const char*s,SDL_Color c){(void)f;(void)s;(void)c;return NULL;}
 static void SDL_BlitSurface(SDL_Surface*a,SDL_Rect*b,SDL_Surface*c,SDL_Rect*d){(void)a;(void)b;(void)c;(void)d;}
 static void SDL_BlitScaled(SDL_Surface*a,void*b,SDL_Surface*c,SDL_Rect*d){(void)a;(void)b;(void)c;(void)d;}
@@ -64,9 +64,15 @@ int main(void) {
     Directory dir={0}; dir.path="/card"; dir.name="Home"; dir.entries=Array_new(); dir.alphas=IntArray_new();
     stack=Array_new(); stack->items[stack->count++]=&dir; top=&dir;
     Redesign_refreshTabs(); assert(redesign_tab_count==4);
+    Directory *tools=calloc(1,sizeof(*tools)); tools->path="/card/Tools"; tools->name="Tools";
+    tools->entries=items(1); tools->alphas=IntArray_new(); stack->items[stack->count++]=tools; top=tools;
+    Redesign_openHome(); assert(stack->count==1 && top==&dir && redesign_tab==MENU_TAB_HOME);
     Redesign_setRoot(MENU_TAB_HOME); assert(top->entries->count==3);
     top->selected=2; Redesign_switchTab(1); assert(redesign_tab==MENU_TAB_CONSOLES && top->entries->count==2);
     for(int layout=1;layout<=4;layout++) Redesign_draw(layout);
+    top->selected=999; Redesign_draw(4); assert(top->selected==1);
+    char long_name[4096]; memset(long_name, 'x', sizeof(long_name) - 1); long_name[sizeof(long_name)-1] = 0;
+    Redesign_text(screen, long_name, (SDL_Rect){0,0,100,30}, 0);
     Redesign_switchTab(-1); assert(top->selected==2 && top->entries->count==3);
     EntryArray_free(top->entries); top->entries=Array_new(); top->selected=0;
     for(int layout=1;layout<=4;layout++) Redesign_draw(layout);
