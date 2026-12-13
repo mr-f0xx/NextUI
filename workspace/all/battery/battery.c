@@ -2,9 +2,11 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <stdbool.h>
+#include <string.h>
 #include <signal.h>
 #include <msettings.h>
 
+#include "i18n.h"
 #include "defines.h"
 #include "api.h"
 #include "utils.h"
@@ -465,16 +467,16 @@ void renderPage()
     drawBatteryIcon(0, (SDL_Rect){graph.layout.icon_x, graph.layout.icon4_y});
 
     char text_line[255];
-    sprintf(text_line, "Since Charge: %s", session_duration);
+    snprintf(text_line, sizeof(text_line), TR("Since Charge: %s", "Depuis la charge : %s"), session_duration);
     renderText(text_line, font.medium, COLOR_WHITE, &(SDL_Rect){graph.layout.label_session_x, graph.layout.label_session_y, graph.layout.label_size_x, graph.layout.label_size_y});
 
-    sprintf(text_line, "Current: %s", current_percentage);
+    snprintf(text_line, sizeof(text_line), TR("Current: %s", "Actuel : %s"), current_percentage);
     renderText(text_line, font.medium, COLOR_WHITE, &(SDL_Rect){graph.layout.label_current_x, graph.layout.label_current_y, graph.layout.label_size_x, graph.layout.label_size_y});
 
-    sprintf(text_line, "Remaining: %s", session_left);
+    snprintf(text_line, sizeof(text_line), TR("Remaining: %s", "Restant : %s"), !strcmp(session_left, "calculating") ? TR("calculating", "calcul") : session_left);
     renderTextAlignRight(text_line, font.medium, COLOR_WHITE, &(SDL_Rect){graph.layout.label_left_x, graph.layout.label_left_y, graph.layout.label_size_x, graph.layout.label_size_y});
 
-    sprintf(text_line, "Longest: %s", session_best);
+    snprintf(text_line, sizeof(text_line), TR("Longest: %s", "Maximum : %s"), session_best);
     renderTextAlignRight(text_line, font.medium, COLOR_WHITE, &(SDL_Rect){graph.layout.label_best_x, graph.layout.label_best_y, graph.layout.label_size_x, graph.layout.label_size_y});
 
     int half_line_width = (int)(GRAPH_LINE_WIDTH) / 2;
@@ -732,16 +734,16 @@ int main(int argc, char *argv[])
                 switch (current_zoom)
                 {
                 case 0:
-                    sprintf(display_name, "Battery usage: Last %s", "16 hours");
+                    snprintf(display_name, sizeof(display_name), TR("Battery usage: Last %s", "Batterie : dernières %s"), "16h");
                     break;
                 case 1:
-                    sprintf(display_name, "Battery usage: Last %s", "8 hours");
+                    snprintf(display_name, sizeof(display_name), TR("Battery usage: Last %s", "Batterie : dernières %s"), "8h");
                     break;
                 case 2:
-                    sprintf(display_name, "Battery usage: Last %s", "4 hours");
+                    snprintf(display_name, sizeof(display_name), TR("Battery usage: Last %s", "Batterie : dernières %s"), "4h");
                     break;
                 default:
-                    sprintf(display_name, "Battery usage: Last %s", "8 hours");
+                    snprintf(display_name, sizeof(display_name), TR("Battery usage: Last %s", "Batterie : dernières %s"), "8h");
                     break;
                 }
 

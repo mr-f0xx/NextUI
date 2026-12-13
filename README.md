@@ -189,3 +189,9 @@ Enable **Settings → Display → Select + volume brightness** to adjust brightn
 ### Brick Pro ambient lighting
 
 Brick Pro ambient lighting supports **Sticks** and **Sticks/LR** in addition to the existing modes. On this model, LR refers to the rear triggers; the joysticks are a separate zone. Ambient updates avoid rewriting unchanged Brick Pro zones.
+
+### Fonts and language coverage
+
+Settings → Appearance offers eleven additional typefaces and a font-size setting from 80% to 120%. The bundled fonts are from Google Fonts and their SIL Open Font License files are in `SYSTEM/res/font-licenses`. Larger text may not fit every fixed-size screen. Fonts without the characters required by the selected language fall back to the default face.
+
+Spanish, Italian, Hungarian, Brazilian Portuguese, Ukrainian, and German are available as **partial** translations: untranslated interface text falls back to English. Compatible libretro cores receive the selected language. Restart Settings after changing language. Standalone third-party paks (including NextCommander/Files) do not automatically inherit these translations and require their own localization support.

@@ -123,12 +123,20 @@ static std::vector<FontEntry> enumerateFonts() {
             // build display name: strip extension, replace underscores
             std::string label(ent->d_name, len - 4);
             std::replace(label.begin(), label.end(), '_', ' ');
+            if (label.size() > 8 && label.compare(label.size() - 8, 8, "-Regular") == 0) label.resize(label.size() - 8);
+            const std::pair<const char *, const char *> names[] = {
+                {"BungeeInline", "Bungee Inline"}, {"PixelifySans", "Pixelify Sans"},
+                {"Micro5", "Micro 5"}, {"JetBrainsMono", "JetBrains Mono"},
+                {"AtkinsonHyperlegible", "Atkinson Hyperlegible"}
+            };
+            for (const auto &name : names) if (label == name.first) { label = name.second; break; }
 
             fonts.push_back({std::string(ent->d_name), label});
         }
         closedir(dir);
     }
 
+    std::sort(fonts.begin() + 2, fonts.end(), [](const FontEntry &a, const FontEntry &b) { return a.label < b.label; });
     return fonts;
 }
 
@@ -427,8 +435,8 @@ int main(int argc, char *argv[])
         ctx.dirty = 1;
         ctx.show_setting = 0;
         ctx.screen = GFX_init(MODE_MAIN);
+        on_off = {TR("Off", "Désactivé"), TR("On", "Activé")};
         if (CFG_getLanguage() == 1) {
-            on_off = {"Désactivé", "Activé"};
             screen_timeout_labels[0] = "Jamais";
             scaling_strings = {"Plein écran", "Adapter", "Remplir"};
             progress_duration_labels[0] = "Désactivé";
@@ -543,10 +551,16 @@ int main(int argc, char *argv[])
             font_values.push_back(f.filename);
             font_labels.push_back(f.label);
         }
-        appearanceItems.push_back(new MenuItem{ListItemType::Generic, TR("Font", "Police"), TR("The font to render all UI text.", "Police utilisée pour tous les textes de l’interface."), font_values, font_labels,
+        appearanceItems.push_back(new MenuItem{ListItemType::Generic, TR("Font", "Police"), TR("Font for UI text; unsupported language characters use the default font.", "Police de l’interface ; la police par défaut est utilisée si la langue manque."), font_values, font_labels,
             []() -> std::any { return std::string(CFG_getFontFile()); },
             [](const std::any &value) { CFG_setFontFile(std::any_cast<std::string>(value).c_str()); },
             []() { CFG_setFontFile(CFG_DEFAULT_FONT_FILE); }});
+        appearanceItems.push_back(new MenuItem{ListItemType::Generic, TR("Font size", "Taille de police"),
+            TR("Text size as a percentage of the default.", "Taille du texte en pourcentage de la taille normale."),
+            {80, 90, 100, 110, 120}, {"80%", "90%", "100%", "110%", "120%"},
+            []() -> std::any { return CFG_getFontSizePercent(); },
+            [](const std::any &value) { CFG_setFontSizePercent(std::any_cast<int>(value)); },
+            []() { CFG_setFontSizePercent(CFG_DEFAULT_FONT_SIZE_PERCENT); }});
         appearanceItems.push_back(new MenuItem{ListItemType::Generic, TR("Font style", "Style de police"), TR("The style to render the UI font (e.g. bold)", "Style de la police (par exemple, gras)"), std::vector<std::any>{0, 1}, std::vector<std::string>{"Normal", TR("Bold", "Gras")},
             []() -> std::any { return CFG_getFontStyle(); },
             [](const std::any &value) { CFG_setFontStyle(std::any_cast<int>(value)); },
@@ -619,11 +633,11 @@ int main(int argc, char *argv[])
         // [](const std::any &value)
         // { CFG_setGameSwitcherScaling(std::any_cast<int>(value)); },
         // []() { CFG_setGameSwitcherScaling(CFG_DEFAULT_GAMESWITCHERSCALING);}},
-        appearanceItems.push_back(new MenuItem{ListItemType::Button, (CFG_getLanguage() ? "Rétablir les valeurs par défaut" : "Reset to defaults"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu});
-        auto *appearanceMenu = new MenuList(MenuItemType::Fixed, (CFG_getLanguage() ? "Apparence" : "Appearance"), std::move(appearanceItems));
+        appearanceItems.push_back(new MenuItem{ListItemType::Button, TR("Reset to defaults", "Rétablir les valeurs par défaut"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu});
+        auto *appearanceMenu = new MenuList(MenuItemType::Fixed, TR("Appearance", "Apparence"), std::move(appearanceItems));
 
         std::vector<AbstractMenuItem*> displayItems = {
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Luminosité" : "Brightness"), TR("Display brightness (0 to 10)", "Luminosité de l’écran (0 à 10)"), 0, 10, "",[]() -> std::any
+            new MenuItem{ListItemType::Generic, TR("Brightness", "Luminosité"), TR("Display brightness (0 to 10)", "Luminosité de l’écran (0 à 10)"), 0, 10, "",[]() -> std::any
             { return GetBrightness(); }, [](const std::any &value)
             { SetBrightness(std::any_cast<int>(value)); },
             []() { SetBrightness(SETTINGS_DEFAULT_BRIGHTNESS);}},
@@ -650,12 +664,12 @@ int main(int argc, char *argv[])
         if(deviceInfo.hasContrastSaturation())
         {
             displayItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Contraste" : "Contrast"), TR("Contrast enhancement (-4 to 5)", "Réglage du contraste (-4 à 5)"), -4, 5, "",[]() -> std::any
+                new MenuItem{ListItemType::Generic, TR("Contrast", "Contraste"), TR("Contrast enhancement (-4 to 5)", "Réglage du contraste (-4 à 5)"), -4, 5, "",[]() -> std::any
                 { return GetContrast(); }, [](const std::any &value)
                 { SetContrast(std::any_cast<int>(value)); },
                 []() { SetContrast(SETTINGS_DEFAULT_CONTRAST);}});
             displayItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Saturation" : "Saturation"), TR("Saturation enhancement (-5 to 5)", "Réglage de la saturation (-5 à 5)"), -5, 5, "",[]() -> std::any
+                new MenuItem{ListItemType::Generic, TR("Saturation", "Saturation"), TR("Saturation enhancement (-5 to 5)", "Réglage de la saturation (-5 à 5)"), -5, 5, "",[]() -> std::any
                 { return GetSaturation(); }, [](const std::any &value)
                 { SetSaturation(std::any_cast<int>(value)); },
                 []() { SetSaturation(SETTINGS_DEFAULT_SATURATION);}});
@@ -664,7 +678,7 @@ int main(int argc, char *argv[])
         if(deviceInfo.hasExposure())
         {
             displayItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Exposition" : "Exposure"), TR("Exposure enhancement (-4 to 5)", "Réglage de l’exposition (-4 à 5)"), -4, 5, "",[]() -> std::any
+                new MenuItem{ListItemType::Generic, TR("Exposure", "Exposition"), TR("Exposure enhancement (-4 to 5)", "Réglage de l’exposition (-4 à 5)"), -4, 5, "",[]() -> std::any
                 { return GetExposure(); }, [](const std::any &value)
                 { SetExposure(std::any_cast<int>(value)); },
                 []() { SetExposure(SETTINGS_DEFAULT_EXPOSURE);}});
@@ -688,91 +702,91 @@ int main(int argc, char *argv[])
                 deviceInfo.getModel() == DeviceInfo::RGCubeXX ? DISPLAYCAL_PRESET_RGCUBEXX :
                 DISPLAYCAL_PRESET_DEFAULT);
             displayItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Correction du point blanc" : "White point correction"), TR("Corrects the display white point to better match the \nsRGB standard, at the expense of some peak brightness.", "Corriger le point blanc selon la norme sRGB,\nau prix d’une luminosité maximale réduite."), {false, true}, on_off, []() -> std::any
+                new MenuItem{ListItemType::Generic, TR("White point correction", "Correction du point blanc"), TR("Corrects the display white point to better match the \nsRGB standard, at the expense of some peak brightness.", "Corriger le point blanc selon la norme sRGB,\nau prix d’une luminosité maximale réduite."), {false, true}, on_off, []() -> std::any
                 { return GetDisplayCalEnabled() != 0; }, [](const std::any &value)
                 { SetDisplayCalEnabled(std::any_cast<bool>(value)); },
                 [defaultDisplayCal]() { SetDisplayCalEnabled(defaultDisplayCal.enabled); }});
             displayItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Gain rouge" : "Red gain"), TR("White point correction red channel gain (0 to 200)", "Gain rouge du point blanc (0 à 200)"), DISPLAYCAL_GAIN_MIN, DISPLAYCAL_GAIN_MAX, "", []() -> std::any
+                new MenuItem{ListItemType::Generic, TR("Red gain", "Gain rouge"), TR("White point correction red channel gain (0 to 200)", "Gain rouge du point blanc (0 à 200)"), DISPLAYCAL_GAIN_MIN, DISPLAYCAL_GAIN_MAX, "", []() -> std::any
                 { return GetDisplayCalRedGain(); }, [](const std::any &value)
                 { SetDisplayCalRedGain(std::any_cast<int>(value)); },
                 [defaultDisplayCal]() { SetDisplayCalRedGain(defaultDisplayCal.red_gain); }});
             displayItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Gain vert" : "Green gain"), TR("White point correction green channel gain (0 to 200)", "Gain vert du point blanc (0 à 200)"), DISPLAYCAL_GAIN_MIN, DISPLAYCAL_GAIN_MAX, "", []() -> std::any
+                new MenuItem{ListItemType::Generic, TR("Green gain", "Gain vert"), TR("White point correction green channel gain (0 to 200)", "Gain vert du point blanc (0 à 200)"), DISPLAYCAL_GAIN_MIN, DISPLAYCAL_GAIN_MAX, "", []() -> std::any
                 { return GetDisplayCalGreenGain(); }, [](const std::any &value)
                 { SetDisplayCalGreenGain(std::any_cast<int>(value)); },
                 [defaultDisplayCal]() { SetDisplayCalGreenGain(defaultDisplayCal.green_gain); }});
             displayItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Gain bleu" : "Blue gain"), TR("White point correction blue channel gain (0 to 200)", "Gain bleu du point blanc (0 à 200)"), DISPLAYCAL_GAIN_MIN, DISPLAYCAL_GAIN_MAX, "", []() -> std::any
+                new MenuItem{ListItemType::Generic, TR("Blue gain", "Gain bleu"), TR("White point correction blue channel gain (0 to 200)", "Gain bleu du point blanc (0 à 200)"), DISPLAYCAL_GAIN_MIN, DISPLAYCAL_GAIN_MAX, "", []() -> std::any
                 { return GetDisplayCalBlueGain(); }, [](const std::any &value)
                 { SetDisplayCalBlueGain(std::any_cast<int>(value)); },
                 [defaultDisplayCal]() { SetDisplayCalBlueGain(defaultDisplayCal.blue_gain); }});
         }
         displayItems.push_back(
-            new MenuItem{ListItemType::Button, (CFG_getLanguage() ? "Rétablir les valeurs par défaut" : "Reset to defaults"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu});
+            new MenuItem{ListItemType::Button, TR("Reset to defaults", "Rétablir les valeurs par défaut"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu});
 
-        auto displayMenu = new MenuList(MenuItemType::Fixed, (CFG_getLanguage() ? "Affichage" : "Display"), displayItems);
+        auto displayMenu = new MenuList(MenuItemType::Fixed, TR("Display", "Affichage"), displayItems);
 
         std::vector<AbstractMenuItem*> systemItems = {
             new MenuItem{ListItemType::Generic, "Language / Langue", "Restart Settings / Redémarrer les paramètres",
-                {0, 1}, {"English", "Français"}, []() -> std::any { return CFG_getLanguage(); },
+                {0, 1, 2, 3, 4, 5, 6, 7}, {"English", "Français", "Español (partial)", "Italiano (partial)", "Magyar (partial)", "Português BR (partial)", "Українська (partial)", "Deutsch (partial)"}, []() -> std::any { return CFG_getLanguage(); },
                 [](const std::any &value) { CFG_setLanguage(std::any_cast<int>(value)); CFG_sync(); },
                 []() { CFG_setLanguage(0); CFG_sync(); }},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Volume" : "Volume"), TR("Speaker volume", "Volume du haut-parleur"),
+            new MenuItem{ListItemType::Generic, TR("Volume", "Volume"), TR("Speaker volume", "Volume du haut-parleur"),
             {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20},
             {TR("Muted", "Muet"), "5%","10%","15%","20%","25%","30%","35%","40%","45%","50%","55%","60%","65%","70%","75%","80%","85%","90%","95%","100%"},
             []() -> std::any{ return GetVolume(); }, [](const std::any &value)
             { SetVolume(std::any_cast<int>(value)); },
             []() { SetVolume(SETTINGS_DEFAULT_VOLUME);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Extinction de l’écran" : "Screen timeout"), TR("Period of inactivity before screen turns off (0-600s)", "Délai avant extinction de l’écran (0 à 600 s)"), screen_timeout_secs, screen_timeout_labels, []() -> std::any
+            new MenuItem{ListItemType::Generic, TR("Screen timeout", "Extinction de l’écran"), TR("Period of inactivity before screen turns off (0-600s)", "Délai avant extinction de l’écran (0 à 600 s)"), screen_timeout_secs, screen_timeout_labels, []() -> std::any
             { return CFG_getScreenTimeoutSecs(); }, [](const std::any &value)
             { CFG_setScreenTimeoutSecs(std::any_cast<uint32_t>(value)); },
             []() { CFG_setScreenTimeoutSecs(CFG_DEFAULT_SCREENTIMEOUTSECS);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Mise en veille" : "Suspend timeout"), TR("Time before device goes to sleep after screen is off (5-600s)", "Délai de veille après extinction de l’écran (5 à 600 s)"), sleep_timeout_secs, sleep_timeout_labels, []() -> std::any
+            new MenuItem{ListItemType::Generic, TR("Suspend timeout", "Mise en veille"), TR("Time before device goes to sleep after screen is off (5-600s)", "Délai de veille après extinction de l’écran (5 à 600 s)"), sleep_timeout_secs, sleep_timeout_labels, []() -> std::any
             { return CFG_getSuspendTimeoutSecs(); }, [](const std::any &value)
             { CFG_setSuspendTimeoutSecs(std::any_cast<uint32_t>(value)); },
             []() { CFG_setSuspendTimeoutSecs(CFG_DEFAULT_SUSPENDTIMEOUTSECS);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Retour haptique" : "Haptic feedback"), TR("Enable or disable haptic feedback on certain actions in the OS", "Activer ou désactiver le retour haptique du système"), {false, true}, on_off, []() -> std::any
+            new MenuItem{ListItemType::Generic, TR("Haptic feedback", "Retour haptique"), TR("Enable or disable haptic feedback on certain actions in the OS", "Activer ou désactiver le retour haptique du système"), {false, true}, on_off, []() -> std::any
             { return CFG_getHaptics(); }, [](const std::any &value)
             { CFG_setHaptics(std::any_cast<bool>(value)); },
             []() { CFG_setHaptics(CFG_DEFAULT_HAPTICS);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Vue par défaut" : "Default view"), TR("The initial view to show on boot", "Vue affichée au démarrage"),
+            new MenuItem{ListItemType::Generic, TR("Default view", "Vue par défaut"), TR("The initial view to show on boot", "Vue affichée au démarrage"),
             {(int)SCREEN_GAMELIST, (int)SCREEN_GAMESWITCHER, (int)SCREEN_QUICKMENU},
             {TR("Content List", "Liste des jeux"),TR("Game Switcher", "Changement de jeu"),TR("Quick Menu", "Menu rapide")},
             []() -> std::any { return CFG_getDefaultView(); },
             [](const std::any &value){ CFG_setDefaultView(std::any_cast<int>(value)); },
             []() { CFG_setDefaultView(CFG_DEFAULT_VIEW);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Format 24 heures" : "Show 24h time format"), TR("Show clock in the 24hrs time format", "Afficher l’heure au format 24 heures"), {false, true}, on_off, []() -> std::any
+            new MenuItem{ListItemType::Generic, TR("Show 24h time format", "Format 24 heures"), TR("Show clock in the 24hrs time format", "Afficher l’heure au format 24 heures"), {false, true}, on_off, []() -> std::any
             { return CFG_getClock24H(); },
             [](const std::any &value)
             { CFG_setClock24H(std::any_cast<bool>(value)); },
             []() { CFG_setClock24H(CFG_DEFAULT_CLOCK24H);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Afficher l’horloge" : "Show clock"), TR("Show clock in the status pill", "Afficher l’horloge dans la barre d’état"), {false, true}, on_off, []() -> std::any
+            new MenuItem{ListItemType::Generic, TR("Show clock", "Afficher l’horloge"), TR("Show clock in the status pill", "Afficher l’horloge dans la barre d’état"), {false, true}, on_off, []() -> std::any
             { return CFG_getShowClock(); },
             [](const std::any &value)
             { CFG_setShowClock(std::any_cast<bool>(value)); },
             []() { CFG_setShowClock(CFG_DEFAULT_SHOWCLOCK);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Date et heure automatiques" : "Set time and date automatically"), TR("Automatically adjust system time\nwith NTP (requires internet access)", "Régler automatiquement l’heure par NTP\n(nécessite une connexion Internet)"), {false, true}, on_off, []() -> std::any
+            new MenuItem{ListItemType::Generic, TR("Set time and date automatically", "Date et heure automatiques"), TR("Automatically adjust system time\nwith NTP (requires internet access)", "Régler automatiquement l’heure par NTP\n(nécessite une connexion Internet)"), {false, true}, on_off, []() -> std::any
             { return TIME_getNetworkTimeSync(); }, [](const std::any &value)
             { TIME_setNetworkTimeSync(std::any_cast<bool>(value)); },
             []() { TIME_setNetworkTimeSync(false);}}, // default from stock
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Fuseau horaire" : "Time zone"), TR("Your time zone", "Votre fuseau horaire"), tz_values, tz_labels, []() -> std::any
+            new MenuItem{ListItemType::Generic, TR("Time zone", "Fuseau horaire"), TR("Your time zone", "Votre fuseau horaire"), tz_values, tz_labels, []() -> std::any
             { return std::string(TIME_getCurrentTimezone()); }, [](const std::any &value)
             { TIME_setCurrentTimezone(std::any_cast<std::string>(value).c_str()); },
             []() { TIME_setCurrentTimezone("Asia/Shanghai");}}, // default from Stock
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Format des sauvegardes" : "Save format"), TR("The save format to use.\nMinUI: Game.gba.sav, Retroarch: Game.srm, Generic: Game.sav", "Format des sauvegardes.\nMinUI : Game.gba.sav, RetroArch : Game.srm, générique : Game.sav"),
+            new MenuItem{ListItemType::Generic, TR("Save format", "Format des sauvegardes"), TR("The save format to use.\nMinUI: Game.gba.sav, Retroarch: Game.srm, Generic: Game.sav", "Format des sauvegardes.\nMinUI : Game.gba.sav, RetroArch : Game.srm, générique : Game.sav"),
             {(int)SAVE_FORMAT_SAV, (int)SAVE_FORMAT_SRM, (int)SAVE_FORMAT_SRM_UNCOMPRESSED, (int)SAVE_FORMAT_GEN},
             {TR("MinUI (default)", "MinUI (défaut)"), TR("Retroarch (compressed)", "RetroArch (compressé)"), TR("Retroarch (uncompressed)", "RetroArch (non compressé)"), TR("Generic", "Générique")}, []() -> std::any
             { return CFG_getSaveFormat(); }, [](const std::any &value)
             { CFG_setSaveFormat(std::any_cast<int>(value)); },
             []() { CFG_setSaveFormat(CFG_DEFAULT_SAVEFORMAT);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Format des états de sauvegarde" : "Save state format"), TR("The save state format to use. MinUI: Game.st0, \nRetroarch-ish: Game.state.0, Retroarch: Game.state0", "Format des états : MinUI : Game.st0,\nRetroArch : Game.state0 ou Game.state.0"),
+            new MenuItem{ListItemType::Generic, TR("Save state format", "Format des états de sauvegarde"), TR("The save state format to use. MinUI: Game.st0, \nRetroarch-ish: Game.state.0, Retroarch: Game.state0", "Format des états : MinUI : Game.st0,\nRetroArch : Game.state0 ou Game.state.0"),
             {(int)STATE_FORMAT_SAV, (int)STATE_FORMAT_SRM_EXTRADOT, (int)STATE_FORMAT_SRM_UNCOMRESSED_EXTRADOT, (int)STATE_FORMAT_SRM, (int)STATE_FORMAT_SRM_UNCOMRESSED},
             {TR("MinUI (default)", "MinUI (défaut)"), TR("Retroarch-ish (compressed)", "Type RetroArch (compressé)"), TR("Retroarch-ish (uncompressed)", "Type RetroArch (non compressé)"), TR("Retroarch (compressed)", "RetroArch (compressé)"), TR("Retroarch (uncompressed)", "RetroArch (non compressé)")}, []() -> std::any
             { return CFG_getStateFormat(); }, [](const std::any &value)
             { CFG_setStateFormat(std::any_cast<int>(value)); },
             []() { CFG_setStateFormat(CFG_DEFAULT_STATEFORMAT);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Utiliser le nom extrait" : "Use extracted file name"), TR("Use the extracted file name instead of the archive name.\nOnly applies to cores that do not handle archives natively", "Utiliser le nom du fichier extrait plutôt que celui de l’archive.\nPour les cœurs ne gérant pas les archives."), {false, true}, on_off,
+            new MenuItem{ListItemType::Generic, TR("Use extracted file name", "Utiliser le nom extrait"), TR("Use the extracted file name instead of the archive name.\nOnly applies to cores that do not handle archives natively", "Utiliser le nom du fichier extrait plutôt que celui de l’archive.\nPour les cœurs ne gérant pas les archives."), {false, true}, on_off,
             []() -> std::any{ return CFG_getUseExtractedFileName(); },
             [](const std::any &value){ CFG_setUseExtractedFileName(std::any_cast<bool>(value)); },
             []() { CFG_setUseExtractedFileName(CFG_DEFAULT_EXTRACTEDFILENAME);}}
@@ -781,7 +795,7 @@ int main(int argc, char *argv[])
         if(deviceInfo.getPlatform() == DeviceInfo::tg5040)
         {
             systemItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Arrêt sécurisé" : "Safe poweroff"), TR("Bypasses the stock shutdown procedure to avoid the \"limbo bug\".\nInstructs the PMIC directly to soft disconnect the battery.", "Contourner la procédure d’arrêt d’origine pour éviter le blocage.\nDéconnecte la batterie via le contrôleur d’alimentation."), {false, true}, on_off,
+                new MenuItem{ListItemType::Generic, TR("Safe poweroff", "Arrêt sécurisé"), TR("Bypasses the stock shutdown procedure to avoid the \"limbo bug\".\nInstructs the PMIC directly to soft disconnect the battery.", "Contourner la procédure d’arrêt d’origine pour éviter le blocage.\nDéconnecte la batterie via le contrôleur d’alimentation."), {false, true}, on_off,
                 []() -> std::any { return CFG_getPowerOffProtection(); },
                 [](const std::any &value) { CFG_setPowerOffProtection(std::any_cast<bool>(value)); },
                 []() { CFG_setPowerOffProtection(CFG_DEFAULT_POWEROFFPROTECTION); }}
@@ -791,7 +805,7 @@ int main(int argc, char *argv[])
         if(deviceInfo.getPlatform() == DeviceInfo::tg5040 || deviceInfo.getPlatform() == DeviceInfo::h700)
         {
             systemItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Rester actif en USB" : "Keep awake over USB"), TR("Prevent screen-off and sleep while connected to a\ncomputer as a USB device (not just charging).", "Empêcher la veille en cas de connexion USB\nà un ordinateur (hors simple recharge)."), {false, true}, on_off,
+                new MenuItem{ListItemType::Generic, TR("Keep awake over USB", "Rester actif en USB"), TR("Prevent screen-off and sleep while connected to a\ncomputer as a USB device (not just charging).", "Empêcher la veille en cas de connexion USB\nà un ordinateur (hors simple recharge)."), {false, true}, on_off,
                 []() -> std::any { return CFG_getKeepAwakeWhenUSB(); },
                 [](const std::any &value) { CFG_setKeepAwakeWhenUSB(std::any_cast<bool>(value)); },
                 []() { CFG_setKeepAwakeWhenUSB(CFG_DEFAULT_KEEPAWAKEWHENUSB); }}
@@ -801,7 +815,7 @@ int main(int argc, char *argv[])
         if(deviceInfo.hasActiveCooling())
         {
             systemItems.push_back(
-                new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Vitesse du ventilateur" : "Fan Speed"), TR("Select the fan speed percentage (Quiet/Normal/Performance or 0-100%)", "Choisir la vitesse du ventilateur (profil ou 0 à 100 %)"),
+                new MenuItem{ListItemType::Generic, TR("Fan Speed", "Vitesse du ventilateur"), TR("Select the fan speed percentage (Quiet/Normal/Performance or 0-100%)", "Choisir la vitesse du ventilateur (profil ou 0 à 100 %)"),
                 {-3,-2,-1,0,10,20,30,40,50,60,70,80,90,100}, {"Performance","Normal",TR("Quiet", "Silencieux"),"0%","10%","20%","30%","40%","50%","60%","70%","80%","90%","100%"},
                 []() -> std::any { return GetFanSpeed(); },
                 [](const std::any &value){ SetFanSpeed(std::any_cast<int>(value)); },
@@ -810,9 +824,9 @@ int main(int argc, char *argv[])
         }
 
         systemItems.push_back(
-            new MenuItem{ListItemType::Button, (CFG_getLanguage() ? "Rétablir les valeurs par défaut" : "Reset to defaults"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu});
+            new MenuItem{ListItemType::Button, TR("Reset to defaults", "Rétablir les valeurs par défaut"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu});
 
-        auto systemMenu = new MenuList(MenuItemType::Fixed, (CFG_getLanguage() ? "Système" : "System"), systemItems);
+        auto systemMenu = new MenuList(MenuItemType::Fixed, TR("System", "Système"), systemItems);
 
         std::vector<AbstractMenuItem*> muteItems =
         {
@@ -929,19 +943,19 @@ int main(int argc, char *argv[])
                     SetMuteEmulatesJoystick(0);
                 }});
         }
-        muteItems.push_back(new MenuItem{ListItemType::Button, (CFG_getLanguage() ? "Rétablir les valeurs par défaut" : "Reset to defaults"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu});
+        muteItems.push_back(new MenuItem{ListItemType::Button, TR("Reset to defaults", "Rétablir les valeurs par défaut"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu});
 
-        auto notificationsMenu = new MenuList(MenuItemType::Fixed, (CFG_getLanguage() ? "Notifications" : "Notifications"),
+        auto notificationsMenu = new MenuList(MenuItemType::Fixed, TR("Notifications", "Notifications"),
         {
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Sauvegarder les états" : "Save states"), TR("Show notification when saving game state", "Notifier lors de la sauvegarde d’un état"), {false, true}, on_off,
+            new MenuItem{ListItemType::Generic, TR("Save states", "Sauvegarder les états"), TR("Show notification when saving game state", "Notifier lors de la sauvegarde d’un état"), {false, true}, on_off,
             []() -> std::any { return CFG_getNotifyManualSave(); },
             [](const std::any &value) { CFG_setNotifyManualSave(std::any_cast<bool>(value)); },
             []() { CFG_setNotifyManualSave(CFG_DEFAULT_NOTIFY_MANUAL_SAVE);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Charger les états" : "Load states"), TR("Show notification when loading game state", "Notifier lors du chargement d’un état"), {false, true}, on_off,
+            new MenuItem{ListItemType::Generic, TR("Load states", "Charger les états"), TR("Show notification when loading game state", "Notifier lors du chargement d’un état"), {false, true}, on_off,
             []() -> std::any { return CFG_getNotifyLoad(); },
             [](const std::any &value) { CFG_setNotifyLoad(std::any_cast<bool>(value)); },
             []() { CFG_setNotifyLoad(CFG_DEFAULT_NOTIFY_LOAD);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Captures d’écran" : "Screenshots"), TR("Show notification when taking a screenshot", "Notifier lors d’une capture d’écran"), {false, true}, on_off,
+            new MenuItem{ListItemType::Generic, TR("Screenshots", "Captures d’écran"), TR("Show notification when taking a screenshot", "Notifier lors d’une capture d’écran"), {false, true}, on_off,
             []() -> std::any { return CFG_getNotifyScreenshot(); },
             [](const std::any &value) { CFG_setNotifyScreenshot(std::any_cast<bool>(value)); },
             []() { CFG_setNotifyScreenshot(CFG_DEFAULT_NOTIFY_SCREENSHOT);}},
@@ -949,11 +963,11 @@ int main(int argc, char *argv[])
             []() -> std::any { return CFG_getNotifyAdjustments(); },
             [](const std::any &value) { CFG_setNotifyAdjustments(std::any_cast<bool>(value)); },
             []() { CFG_setNotifyAdjustments(CFG_DEFAULT_NOTIFY_ADJUSTMENTS);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Durée" : "Duration"), TR("How long notifications stay on screen", "Durée d’affichage des notifications"), notify_duration_values, notify_duration_labels,
+            new MenuItem{ListItemType::Generic, TR("Duration", "Durée"), TR("How long notifications stay on screen", "Durée d’affichage des notifications"), notify_duration_values, notify_duration_labels,
             []() -> std::any { return CFG_getNotifyDuration(); },
             [](const std::any &value) { CFG_setNotifyDuration(std::any_cast<int>(value)); },
             []() { CFG_setNotifyDuration(CFG_DEFAULT_NOTIFY_DURATION);}},
-            new MenuItem{ListItemType::Button, (CFG_getLanguage() ? "Rétablir les valeurs par défaut" : "Reset to defaults"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu},
+            new MenuItem{ListItemType::Button, TR("Reset to defaults", "Rétablir les valeurs par défaut"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu},
         });
 
         // RetroAchievements keyboard prompts
@@ -969,11 +983,11 @@ int main(int argc, char *argv[])
 
         auto retroAchievementsMenu = new MenuList(MenuItemType::Fixed, "RetroAchievements",
         {
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Activer les succès" : "Enable Achievements"), TR("Enable RetroAchievements integration", "Activer l’intégration RetroAchievements"), {false, true}, on_off,
+            new MenuItem{ListItemType::Generic, TR("Enable Achievements", "Activer les succès"), TR("Enable RetroAchievements integration", "Activer l’intégration RetroAchievements"), {false, true}, on_off,
             []() -> std::any { return CFG_getRAEnable(); },
             [](const std::any &value) { CFG_setRAEnable(std::any_cast<bool>(value)); },
             []() { CFG_setRAEnable(CFG_DEFAULT_RA_ENABLE);}},
-            new TextInputMenuItem{(CFG_getLanguage() ? "Nom d’utilisateur" : "Username"), TR("RetroAchievements username", "Nom d’utilisateur RetroAchievements"),
+            new TextInputMenuItem{TR("Username", "Nom d’utilisateur"), TR("RetroAchievements username", "Nom d’utilisateur RetroAchievements"),
             []() -> std::any {
                 std::string username = CFG_getRAUsername();
                 return username.empty() ? std::string(TR("(not set)", "(non défini)")) : username;
@@ -983,7 +997,7 @@ int main(int argc, char *argv[])
                 item.defer(true);
                 return NoOp;
             }, raUsernamePrompt},
-            new TextInputMenuItem{(CFG_getLanguage() ? "Mot de passe" : "Password"), TR("RetroAchievements password", "Mot de passe RetroAchievements"),
+            new TextInputMenuItem{TR("Password", "Mot de passe"), TR("RetroAchievements password", "Mot de passe RetroAchievements"),
             []() -> std::any {
                 std::string password = CFG_getRAPassword();
                 return password.empty() ? std::string(TR("(not set)", "(non défini)")) : std::string("********");
@@ -993,7 +1007,7 @@ int main(int argc, char *argv[])
                 item.defer(true);
                 return NoOp;
             }, raPasswordPrompt},
-            new MenuItem{ListItemType::Button, (CFG_getLanguage() ? "Authentifier" : "Authenticate"), TR("Test credentials and retrieve API token", "Tester les identifiants et obtenir un jeton API"),
+            new MenuItem{ListItemType::Button, TR("Authenticate", "Authentifier"), TR("Test credentials and retrieve API token", "Tester les identifiants et obtenir un jeton API"),
             [](AbstractMenuItem &item) -> InputReactionHint {
                 const char* username = CFG_getRAUsername();
                 const char* password = CFG_getRAPassword();
@@ -1021,7 +1035,7 @@ int main(int argc, char *argv[])
                 }
                 return NoOp;
             }},
-            new StaticMenuItem{ListItemType::Generic, (CFG_getLanguage() ? "État" : "Status"), TR("Authentication status", "État de l’authentification"),
+            new StaticMenuItem{ListItemType::Generic, TR("Status", "État"), TR("Authentication status", "État de l’authentification"),
             []() -> std::any {
                 if (CFG_getRAAuthenticated() && strlen(CFG_getRAToken()) > 0) {
                     return std::string(TR("Authenticated", "Authentifié"));
@@ -1033,7 +1047,7 @@ int main(int argc, char *argv[])
             // []() -> std::any { return CFG_getRAHardcoreMode(); },
             // [](const std::any &value) { CFG_setRAHardcoreMode(std::any_cast<bool>(value)); },
             // []() { CFG_setRAHardcoreMode(CFG_DEFAULT_RA_HARDCOREMODE);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Afficher les notifications" : "Show Notifications"), TR("Show achievement unlock notifications", "Afficher les notifications de succès débloqués"), {false, true}, on_off,
+            new MenuItem{ListItemType::Generic, TR("Show Notifications", "Afficher les notifications"), TR("Show achievement unlock notifications", "Afficher les notifications de succès débloqués"), {false, true}, on_off,
             []() -> std::any { return CFG_getRAShowNotifications(); },
             [](const std::any &value) { CFG_setRAShowNotifications(std::any_cast<bool>(value)); },
             []() { CFG_setRAShowNotifications(CFG_DEFAULT_RA_SHOW_NOTIFICATIONS);}},
@@ -1041,11 +1055,11 @@ int main(int argc, char *argv[])
             []() -> std::any { return CFG_getRAShowChallengeIndicators(); },
             [](const std::any &value) { CFG_setRAShowChallengeIndicators(std::any_cast<bool>(value)); },
             []() { CFG_setRAShowChallengeIndicators(CFG_DEFAULT_RA_SHOW_CHALLENGE_INDICATORS);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Durée des notifications" : "Notification Duration"), TR("How long achievement notifications stay on screen", "Durée d’affichage des notifications de succès"), notify_duration_values, notify_duration_labels,
+            new MenuItem{ListItemType::Generic, TR("Notification Duration", "Durée des notifications"), TR("How long achievement notifications stay on screen", "Durée d’affichage des notifications de succès"), notify_duration_values, notify_duration_labels,
             []() -> std::any { return CFG_getRANotificationDuration(); },
             [](const std::any &value) { CFG_setRANotificationDuration(std::any_cast<int>(value)); },
             []() { CFG_setRANotificationDuration(CFG_DEFAULT_RA_NOTIFICATION_DURATION);}},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Durée de progression" : "Progress Duration"), TR("Duration for progress updates (top-left). Off to disable.", "Durée des notifications de progression (en haut à gauche)."), progress_duration_values, progress_duration_labels,
+            new MenuItem{ListItemType::Generic, TR("Progress Duration", "Durée de progression"), TR("Duration for progress updates (top-left). Off to disable.", "Durée des notifications de progression (en haut à gauche)."), progress_duration_values, progress_duration_labels,
             []() -> std::any { return CFG_getRAProgressNotificationDuration(); },
             [](const std::any &value) { CFG_setRAProgressNotificationDuration(std::any_cast<int>(value)); },
             []() { CFG_setRAProgressNotificationDuration(CFG_DEFAULT_RA_PROGRESS_NOTIFICATION_DURATION);}},
@@ -1168,10 +1182,10 @@ int main(int argc, char *argv[])
 
                 return NoOp;
             }},
-            new MenuItem{ListItemType::Button, (CFG_getLanguage() ? "Rétablir les valeurs par défaut" : "Reset to defaults"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu},
+            new MenuItem{ListItemType::Button, TR("Reset to defaults", "Rétablir les valeurs par défaut"), TR("Resets all options in this menu to their default values.", "Rétablir les valeurs par défaut de ce menu."), ResetCurrentMenu},
         });
 
-        auto minarchMenu = new MenuList(MenuItemType::Fixed, (CFG_getLanguage() ? "En jeu" : "In-Game"),
+        auto minarchMenu = new MenuList(MenuItemType::Fixed, TR("In-Game", "En jeu"),
         {
             new MenuItem{ListItemType::Generic, TR("Quick resume on power off", "Reprise rapide après arrêt"),
                 TR("Resume the active game after a controlled shutdown.", "Reprendre le jeu après un arrêt normal."), {false, true}, on_off,
@@ -1183,7 +1197,7 @@ int main(int argc, char *argv[])
                 []() -> std::any { return CFG_getAutoState(); },
                 [](const std::any &v) { CFG_setAutoState(std::any_cast<bool>(v)); },
                 []() { CFG_setAutoState(CFG_DEFAULT_AUTO_STATE); }},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Notifications" : "Notifications"), TR("Save state notifications", "Notifications des états de sauvegarde"), {}, {}, nullptr, nullptr, DeferToSubmenu, notificationsMenu},
+            new MenuItem{ListItemType::Generic, TR("Notifications", "Notifications"), TR("Save state notifications", "Notifications des états de sauvegarde"), {}, {}, nullptr, nullptr, DeferToSubmenu, notificationsMenu},
             new MenuItem{ListItemType::Generic, "RetroAchievements", TR("Achievement tracking settings", "Paramètres de suivi des succès"), {}, {}, nullptr, nullptr, DeferToSubmenu, retroAchievementsMenu},
         });
 
@@ -1203,7 +1217,7 @@ int main(int argc, char *argv[])
                    "En cas de problème, rétablissez le système d’origine."),
                 OverlayDismissMode::DismissOnA);
 
-        auto aboutMenu = new MenuList(MenuItemType::Fixed, (CFG_getLanguage() ? "À propos" : "About"),
+        auto aboutMenu = new MenuList(MenuItemType::Fixed, TR("About", "À propos"),
         {
             new StaticMenuItem{ListItemType::Generic, TR("NextUI version", "Version de NextUI"), "",
             []() -> std::any {
@@ -1230,19 +1244,19 @@ int main(int argc, char *argv[])
         MenuList *buttonMenu = buildFnButtonMenu(); // nullptr if this device has none
 
         std::vector<AbstractMenuItem*> mainItems = {
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Apparence" : "Appearance"), TR("UI customization", "Personnalisation de l’interface"), {}, {}, nullptr, nullptr, DeferToSubmenu, appearanceMenu},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Affichage" : "Display"), "", {}, {}, nullptr, nullptr, DeferToSubmenu, displayMenu},
-            new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "Système" : "System"), "", {}, {}, nullptr, nullptr, DeferToSubmenu, systemMenu},
+            new MenuItem{ListItemType::Generic, TR("Appearance", "Apparence"), TR("UI customization", "Personnalisation de l’interface"), {}, {}, nullptr, nullptr, DeferToSubmenu, appearanceMenu},
+            new MenuItem{ListItemType::Generic, TR("Display", "Affichage"), "", {}, {}, nullptr, nullptr, DeferToSubmenu, displayMenu},
+            new MenuItem{ListItemType::Generic, TR("System", "Système"), "", {}, {}, nullptr, nullptr, DeferToSubmenu, systemMenu},
         };
 
         if(deviceInfo.hasMuteToggle())
             mainItems.push_back(new MenuItem{ListItemType::Generic, TR("FN switch", "Interrupteur FN"), TR("FN switch settings", "Paramètres de l’interrupteur FN"), {}, {}, nullptr, nullptr, DeferToSubmenu,
-                new MenuList(MenuItemType::Fixed, (CFG_getLanguage() ? "Interrupteur FN" : "FN Switch"), muteItems)});
+                new MenuList(MenuItemType::Fixed, TR("FN Switch", "Interrupteur FN"), muteItems)});
 
         if(buttonMenu)
             mainItems.push_back(new MenuItem{ListItemType::Generic, TR("Assignments", "Affectations"), TR("Customize button assignments", "Personnaliser les affectations des boutons"), {}, {}, nullptr, nullptr, DeferToSubmenu, buttonMenu});
 
-        mainItems.push_back(new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "En jeu" : "In-Game"), TR("In-game settings for MinArch", "Paramètres de MinArch en jeu"), {}, {}, nullptr, nullptr, DeferToSubmenu, minarchMenu});
+        mainItems.push_back(new MenuItem{ListItemType::Generic, TR("In-Game", "En jeu"), TR("In-game settings for MinArch", "Paramètres de MinArch en jeu"), {}, {}, nullptr, nullptr, DeferToSubmenu, minarchMenu});
 
         if(deviceInfo.hasWifi())
             mainItems.push_back(new MenuItem{ListItemType::Generic, TR("Network", "Réseau"), "", {}, {}, nullptr, nullptr, DeferToSubmenu, new Wifi::Menu(appQuit, ctx.dirty)});
@@ -1250,9 +1264,9 @@ int main(int argc, char *argv[])
         if(deviceInfo.hasBluetooth())
             mainItems.push_back(new MenuItem{ListItemType::Generic, "Bluetooth", "", {}, {}, nullptr, nullptr, DeferToSubmenu, new Bluetooth::Menu(appQuit, ctx.dirty)});
 
-        mainItems.push_back(new MenuItem{ListItemType::Generic, (CFG_getLanguage() ? "À propos" : "About"), "", {}, {}, nullptr, nullptr, DeferToSubmenu, aboutMenu});
+        mainItems.push_back(new MenuItem{ListItemType::Generic, TR("About", "À propos"), "", {}, {}, nullptr, nullptr, DeferToSubmenu, aboutMenu});
 
-        ctx.menu = new MenuList(MenuItemType::List, (CFG_getLanguage() ? "Menu principal" : "Main"), mainItems);
+        ctx.menu = new MenuList(MenuItemType::List, TR("Main", "Menu principal"), mainItems);
 
         SDL_Surface* bgbmp = IMG_Load(SDCARD_PATH "/bg.png");
         SDL_Surface* convertedbg = SDL_ConvertSurfaceFormat(bgbmp, SDL_PIXELFORMAT_RGB565, 0);

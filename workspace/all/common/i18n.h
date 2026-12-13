@@ -9,7 +9,9 @@ extern "C" {
 }
 #endif
 
+#include "i18n_catalog.h"
+
 /* Only use this for UI-owned text, never for file names or core-provided text. */
-#define TR(en, fr) (CFG_getLanguage() == 1 ? (fr) : (en))
+#define TR(en, fr) ((char *)I18N_text((en), (fr), CFG_getLanguage()))
 
 #endif

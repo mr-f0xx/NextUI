@@ -363,29 +363,55 @@ FALLBACK_IMPLEMENTATION void PLAT_getGPUUsage()
 	perf.gpu_usage = 0.0;
 }
 
+/* Avoid rendering unreadable translated menus with fonts that lack the
+ * alphabet. The default font is used when a selected face is incomplete. */
+static int GFX_fontSupportsLanguage(TTF_Font *face, int language)
+{
+    static const uint16_t french[] = {0x00e0,0x00e2,0x00e7,0x00e9,0x00e8,0x00ea,0x00eb,0x00ee,0x00f4,0x00f9,0x00fb,0x00c9,0};
+    static const uint16_t spanish[] = {0x00e1,0x00e9,0x00ed,0x00f3,0x00fa,0x00f1,0x00fc,0x00bf,0};
+    static const uint16_t italian[] = {0x00e0,0x00e8,0x00e9,0x00ec,0x00f2,0x00f9,0};
+    static const uint16_t hungarian[] = {0x00e1,0x00e9,0x00ed,0x00f3,0x00f6,0x0151,0x00fa,0x00fc,0x0171,0x0150,0x0170,0};
+    static const uint16_t brazilian[] = {0x00e1,0x00e2,0x00e3,0x00e7,0x00e9,0x00ea,0x00ed,0x00f3,0x00f4,0x00f5,0x00fa,0};
+    static const uint16_t ukrainian[] = {0x0406,0x0407,0x0404,0x0490,0x0456,0x0457,0x0454,0x0491,0};
+    static const uint16_t german[] = {0x00e4,0x00f6,0x00fc,0x00c4,0x00d6,0x00dc,0x00df,0};
+    const uint16_t *sets[] = {NULL,french,spanish,italian,hungarian,brazilian,ukrainian,german};
+    if (language < 1 || language > 7) return 1;
+    const uint16_t *p = sets[language];
+    for (; *p; ++p) if (!TTF_GlyphIsProvided(face, *p)) return 0;
+    if (language == 6)
+        for (uint16_t c = 0x0410; c <= 0x044f; ++c) if (!TTF_GlyphIsProvided(face, c)) return 0;
+    return 1;
+}
+
 int GFX_loadSystemFont(const char *fontPath)
 {
-	// Load/Reload fonts
-	if (!TTF_WasInit())
-		TTF_Init();
-
-	TTF_CloseFont(font.large);
-	TTF_CloseFont(font.medium);
-	TTF_CloseFont(font.small);
-	TTF_CloseFont(font.tiny);
-	TTF_CloseFont(font.micro);
-
-	font.large = TTF_OpenFont(fontPath, SCALE1(FONT_LARGE));
-	font.medium = TTF_OpenFont(fontPath, SCALE1(FONT_MEDIUM));
-	font.small = TTF_OpenFont(fontPath, SCALE1(FONT_SMALL));
-	font.tiny = TTF_OpenFont(fontPath, SCALE1(FONT_TINY));
-	font.micro = TTF_OpenFont(fontPath, SCALE1(FONT_MICRO));
-
-	TTF_SetFontStyle(font.large, CFG_getFontStyle());
-	TTF_SetFontStyle(font.medium, CFG_getFontStyle());
-	TTF_SetFontStyle(font.small, CFG_getFontStyle());
-	TTF_SetFontStyle(font.tiny, CFG_getFontStyle());
-	TTF_SetFontStyle(font.micro, CFG_getFontStyle());
+	if (!TTF_WasInit() && TTF_Init() != 0) return -1;
+    int scale = CFG_getFontSizePercent();
+    int sizes[] = {FONT_LARGE, FONT_MEDIUM, FONT_SMALL, FONT_TINY, FONT_MICRO};
+    TTF_Font *opened[5] = {0};
+    for (int i = 0; i < 5; ++i) {
+        int size = (SCALE1(sizes[i]) * scale + 50) / 100;
+        opened[i] = TTF_OpenFont(fontPath, size > 0 ? size : 1);
+        if (!opened[i]) {
+            for (int j = 0; j < i; ++j) TTF_CloseFont(opened[j]);
+            LOG_error("Unable to load font %s: %s\n", fontPath, TTF_GetError());
+            return -1;
+        }
+        if (i == 0 && !GFX_fontSupportsLanguage(opened[i], CFG_getLanguage())) {
+            LOG_warn("Font %s lacks characters for the selected language\n", fontPath);
+            TTF_CloseFont(opened[i]);
+            return -1;
+        }
+        TTF_SetFontStyle(opened[i], CFG_getFontStyle());
+    }
+    // Do not discard a working font until every replacement has loaded.
+    if (font.large) TTF_CloseFont(font.large);
+    if (font.medium) TTF_CloseFont(font.medium);
+    if (font.small) TTF_CloseFont(font.small);
+    if (font.tiny) TTF_CloseFont(font.tiny);
+    if (font.micro) TTF_CloseFont(font.micro);
+    font.large = opened[0]; font.medium = opened[1]; font.small = opened[2];
+    font.tiny = opened[3]; font.micro = opened[4];
 
 	return 0;
 }
@@ -2533,7 +2559,7 @@ void GFX_blitHardwareHints(SDL_Surface *dst, int show_setting)
 /* Hints are UI verbs; translate before measuring as well as drawing. */
 static char *translatedHint(char *hint)
 {
-    if (!hint || CFG_getLanguage() != 1) return hint;
+    if (!hint) return hint;
     static const struct { const char *en, *fr; } hints[] = {
         {"SCROLL", "DÉFILER"}, {"SET", "RÉGLER"}, {"12 HOUR", "12 HEURES"},
         {"24 HOUR", "24 HEURES"}, {"Select light", "Choisir la LED"}, {"BACK", "RETOUR"}, {"OPEN", "OUVRIR"}, {"OKAY", "OK"},
@@ -2549,8 +2575,8 @@ static char *translatedHint(char *hint)
         {"BRGHT", "LUM."}, {"CLTMP", "TEMP."},
     };
     for (size_t i = 0; i < sizeof(hints) / sizeof(hints[0]); ++i)
-        if (!strcmp(hint, hints[i].en)) return (char *)hints[i].fr;
-    return hint;
+        if (!strcmp(hint, hints[i].en)) return (char *)TR(hint, hints[i].fr);
+    return (char *)TR(hint, hint);
 }
 
 int GFX_blitButtonGroup(char **pairs, int primary, SDL_Surface *dst, int align_right)
