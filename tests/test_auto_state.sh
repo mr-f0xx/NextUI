@@ -2,6 +2,13 @@
 # Isolated tests against the real save, latest-slot and resume functions.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# Resume and rewind setup must follow the first emulated frame.
+python3 - "$root/workspace/all/minarch/minarch.c" <<'PYORDER'
+import sys
+s = open(sys.argv[1]).read()
+loop = s[s.index('int first_frame = 1;'):]
+assert loop.index('run_frame();') < loop.index('State_resume();') < loop.index('Rewind_init(')
+PYORDER
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 python3 - "$root/workspace/all/minarch/ma_saves.c" "$tmp/test.c" <<'PY'
@@ -22,10 +29,13 @@ with open(sys.argv[2], 'w', encoding='utf-8') as f:
 #define MAX_PATH 512
 #define TR(en,fr) (en)
 #define LOG_info(...) ((void)0)
+#define LOG_warn(...) ((void)0)
 #define NOTIFICATION_ACHIEVEMENT 1
 #define RESUME_SLOT_PATH "resume_slot"
 int state_slot = 0, fast_forward = 1, hardcore = 0, auto_state = 1;
 int serial_ok = 1, read_slot = -1, rewind_count = 0, restored_disc = -1;
+int skip_auto_state_on_quit = 0, read_ok = 1, reset_count = 0;
+void reset(void) { reset_count++; }
 #ifdef HAS_SRM
 #define STATE_FORMAT_SRM 1
 #define STATE_FORMAT_SRM_EXTRADOT 2
@@ -41,11 +51,11 @@ int filestream_write_file(const char *p, const void *data, size_t n) { return wr
 char dir[384];
 size_t sz(void) { return 32; }
 bool serialize(void *state, size_t n) { memset(state, 'N', n); return serial_ok; }
-struct { size_t (*serialize_size)(void); bool (*serialize)(void *, size_t); } core = {sz, serialize};
+struct { size_t (*serialize_size)(void); bool (*serialize)(void *, size_t); void (*reset)(void); } core = {sz, serialize, reset};
 int RA_isHardcoreModeActive(void) { return hardcore; }
 void Notification_push(int t, const char *s, void *i) { (void)t; (void)s; (void)i; }
 void State_getPath(char *p) { snprintf(p, MAX_PATH, "%s/state%d", dir, state_slot); }
-int State_read(void) { read_slot = state_slot; return 1; }
+int State_read(void) { read_slot = state_slot; return read_ok; }
 int CFG_getAutoState(void) { return auto_state; }
 void Menu_restoreDiscForSlot(int slot) { restored_disc = slot; }
 void Rewind_on_state_change(void) { rewind_count++; }
@@ -75,7 +85,8 @@ int main(int argc, char **argv) {
     assert(State_findLatest() == 4); assert(state_slot == 9);
     setresume(8); State_resume(); assert(read_slot == 4 && restored_disc == 4 && rewind_count == 1);
     setresume(0); State_resume(); assert(read_slot == 0); /* explicit choice wins */
-    hardcore = 1; setresume(8); State_resume(); assert(read_slot == 8);
+    read_ok = 0; setresume(8); State_resume(); assert(reset_count == 1 && skip_auto_state_on_quit);
+    read_slot = -1; hardcore = 1; setresume(8); State_resume(); assert(read_slot == -1);
     assert(!State_autosave());
     puts("Automatic state selection and atomic saves: OK");
 }

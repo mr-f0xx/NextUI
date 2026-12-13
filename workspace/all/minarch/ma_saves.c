@@ -251,10 +251,11 @@ int State_read(void) { // from picoarch
 
 	// some cores report the wrong serialize size initially for some games, eg. mgba: Wario Land 4
 	// so we allow a size mismatch as long as the actual size fits in the buffer we've allocated
-	if (state_size < rzipstream_read(state_rzfile, state, state_size)) {
-	  LOG_error("Error reading state data from file: %s (%s)\n", filename, strerror(errno));
-	  goto error;
-	}
+    int64_t bytes_read = rzipstream_read(state_rzfile, state, state_size);
+    if (bytes_read <= 0 || (state_slot == AUTO_RESUME_SLOT && (uint64_t)bytes_read != state_size)) {
+        LOG_error("Incomplete or unreadable state: %s\n", filename);
+        goto error;
+    }
 
 	if (!core.unserialize(state, state_size)) {
 	  LOG_error("Error restoring save state: %s\n", filename);
@@ -286,10 +287,11 @@ error:
 
 	// some cores report the wrong serialize size initially for some games, eg. mgba: Wario Land 4
 	// so we allow a size mismatch as long as the actual size fits in the buffer we've allocated
-	if (state_size < fread(state, 1, state_size, state_file)) {
-		LOG_error("Error reading state data from file: %s (%s)\n", filename, strerror(errno));
-		goto error;
-	}
+    size_t bytes_read = fread(state, 1, state_size, state_file);
+    if (ferror(state_file) || bytes_read == 0 || (state_slot == AUTO_RESUME_SLOT && bytes_read != state_size)) {
+        LOG_error("Incomplete or unreadable state: %s\n", filename);
+        goto error;
+    }
 
 	if (!core.unserialize(state, state_size)) {
 		LOG_error("Error restoring save state: %s\n", filename);
@@ -391,12 +393,25 @@ void State_resume(void) {
 	int last_state_slot = state_slot;
 	state_slot = getInt(RESUME_SLOT_PATH);
 	unlink(RESUME_SLOT_PATH);
+    int automatic_load = state_slot == AUTO_RESUME_SLOT;
 	if (state_slot == 8 && CFG_getAutoState() && !RA_isHardcoreModeActive()) {
 		int latest = State_findLatest();
-		if (latest >= 0) state_slot = latest;
+		if (latest >= 0) { state_slot = latest; automatic_load = 1; }
 	}
+    if (RA_isHardcoreModeActive()) {
+        state_slot = last_state_slot;
+        return;
+    }
 	Menu_restoreDiscForSlot(state_slot);
 	int loaded = State_read();
 	state_slot = last_state_slot;
 	if (loaded) Rewind_on_state_change();
+    else if (automatic_load) {
+        // A failed unserialize can leave a core partially modified. Start it
+        // cleanly and keep the previous automatic state for troubleshooting.
+        LOG_warn("Automatic state load failed; starting the game fresh\n");
+        if (core.reset) core.reset();
+        skip_auto_state_on_quit = 1;
+        Notification_push(NOTIFICATION_ACHIEVEMENT, TR("Auto-load failed; starting fresh", "Chargement auto impossible ; démarrage normal"), NULL);
+    }
 }
