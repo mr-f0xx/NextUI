@@ -601,6 +601,12 @@ int main(int argc, char *argv[])
             []() -> std::any { return CFG_getShowTools(); },
             [](const std::any &value) { CFG_setShowTools(std::any_cast<bool>(value)); },
             []() { CFG_setShowTools(CFG_DEFAULT_SHOWTOOLS);}});
+        appearanceItems.push_back(new MenuItem{ListItemType::Generic, TR("Main menu layout", "Disposition du menu principal"),
+            TR("Choose the classic launcher or a redesigned layout. Restart the launcher to apply.", "Choisir le menu classique ou une nouvelle disposition. Redémarrer le menu pour appliquer."),
+            {0, 1, 2, 3, 4}, {TR("Classic", "Classique"), TR("List", "Liste"), TR("Grid", "Grille"), "Carousel", TR("Backdrop", "Fond")},
+            []() -> std::any { return CFG_getMenuLayout(); },
+            [](const std::any &value) { CFG_setMenuLayout(std::any_cast<int>(value)); },
+            []() { CFG_setMenuLayout(0); }});
         appearanceItems.push_back(new MenuItem{ListItemType::Generic, TR("Show game art", "Afficher les illustrations"), TR("Show game artwork in the main menu", "Afficher les illustrations dans le menu principal"), {false, true}, on_off,
             []() -> std::any { return CFG_getShowGameArt(); },
             [](const std::any &value) { CFG_setShowGameArt(std::any_cast<bool>(value)); },

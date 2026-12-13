@@ -64,6 +64,7 @@ void CFG_defaults(NextUISettings *cfg)
         .showTools = CFG_DEFAULT_SHOWTOOLS,
         .showCollections = CFG_DEFAULT_SHOWCOLLECTIONS,
         .showGameArt = CFG_DEFAULT_SHOWGAMEART,
+        .menuLayout = 0,
         .gameSwitcherScaling = CFG_DEFAULT_GAMESWITCHERSCALING,
         .defaultView = CFG_DEFAULT_VIEW,
         .showQuickSwitcherUi = CFG_DEFAULT_SHOWQUICKWITCHERUI,
@@ -293,6 +294,11 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
             if (sscanf(line, "collections=%i", &temp_value) == 1)
             {
                 CFG_setShowCollections((bool)temp_value);
+                continue;
+            }
+            if (sscanf(line, "menuLayout=%i", &temp_value) == 1)
+            {
+                CFG_setMenuLayout(temp_value);
                 continue;
             }
             if (sscanf(line, "gameart=%i", &temp_value) == 1)
@@ -924,6 +930,12 @@ bool CFG_getShowCollections(void)
 void CFG_setShowCollections(bool show)
 {
     settings.showCollections = show;
+    CFG_sync();
+}
+
+int CFG_getMenuLayout(void) { return settings.menuLayout; }
+void CFG_setMenuLayout(int layout) {
+    settings.menuLayout = (layout >= 0 && layout <= 4) ? layout : 0;
     CFG_sync();
 }
 
@@ -1753,6 +1765,7 @@ void CFG_sync(void)
     fprintf(file, "selectVolumeBrightness=%i\n", settings.selectVolumeBrightness);
     fprintf(file, "tools=%i\n", settings.showTools);
 	fprintf(file, "collections=%i\n", settings.showCollections);
+    fprintf(file, "menuLayout=%i\n", settings.menuLayout);
     fprintf(file, "gameart=%i\n", settings.showGameArt);
     fprintf(file, "showfoldernamesatroot=%i\n", settings.showFolderNamesAtRoot);
     fprintf(file, "screentimeout=%i\n", settings.screenTimeoutSecs);

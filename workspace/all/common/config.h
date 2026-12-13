@@ -141,6 +141,7 @@ typedef struct
 	bool showTools;
 	bool showCollections;
 	bool showGameArt;
+    int menuLayout; /* 0 classic, 1 list, 2 grid, 3 carousel, 4 backdrop */
 	bool showFolderNamesAtRoot;
 	bool romsUseFolderBackground;
 	bool showQuickSwitcherUi;
@@ -378,6 +379,8 @@ void CFG_setShowTools(bool show);
 bool CFG_getShowCollections(void);
 void CFG_setShowCollections(bool show);
 // Show/hide game art in the main menu.
+int CFG_getMenuLayout(void);
+void CFG_setMenuLayout(int layout);
 bool CFG_getShowGameArt(void);
 void CFG_setShowGameArt(bool show);
 // Use folder background or default background for roms

@@ -40,6 +40,9 @@ int main(int argc, char **argv) {
     CFG_setSelectVolumeBrightness(true);
     CFG_setSwitcherAllRecents(true);
     assert(!CFG_getAutoState());
+    assert(CFG_getMenuLayout() == 0);
+    CFG_setMenuLayout(3);
+    assert(CFG_getMenuLayout() == 3);
     CFG_setQuickResume(false);
     CFG_setAutoState(true);
     assert(CFG_getDefaultView() == 2);
@@ -52,6 +55,9 @@ int main(int argc, char **argv) {
     assert(CFG_getSwitcherAllRecents());
     assert(CFG_getSelectVolumeBrightness());
     assert(CFG_getAutoState());
+    assert(CFG_getMenuLayout() == 3);
+    CFG_setMenuLayout(99); assert(CFG_getMenuLayout() == 0);
+    CFG_setMenuLayout(3);
     CFG_setBackgroundFile("landscape.png");
     CFG_init(NULL, NULL);
     assert(!strcmp(CFG_getBackgroundFile(), "landscape.png"));
