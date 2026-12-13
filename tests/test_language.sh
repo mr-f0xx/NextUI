@@ -15,6 +15,8 @@ cat > "$tmp/test.c" <<'SRC'
 #include "i18n.h"
 int clamp(int x, int low, int high) { return x < low ? low : x > high ? high : x; }
 double clampd(double x, double low, double high) { return x < low ? low : x > high ? high : x; }
+static int font_loads, observed_size;
+int font_callback(const char *path) { (void)path; font_loads++; observed_size = CFG_getFontSizePercent(); return 0; }
 int main(int argc, char **argv) {
     assert(argc == 2);
     assert(!setenv("SHARED_USERDATA_PATH", argv[1], 1));
@@ -26,12 +28,21 @@ int main(int argc, char **argv) {
     fclose(f);
     CFG_init(NULL, NULL);
     assert(CFG_getLanguage() == 1);
+    assert(CFG_getFontSizePercent() == 100);
+    CFG_setFontSizePercent(115);
+    assert(CFG_getFontSizePercent() == 120);
+    CFG_setFontSizePercent(-1);
+    assert(CFG_getFontSizePercent() == 80);
+    CFG_setFontSizePercent(110);
     assert(CFG_getQuickResume());
     assert(!CFG_getSwitcherAllRecents());
     assert(!CFG_getSelectVolumeBrightness());
     CFG_setSelectVolumeBrightness(true);
     CFG_setSwitcherAllRecents(true);
     assert(!CFG_getAutoState());
+    assert(CFG_getMenuLayout() == 0);
+    CFG_setMenuLayout(3);
+    assert(CFG_getMenuLayout() == 3);
     CFG_setQuickResume(false);
     CFG_setAutoState(true);
     assert(CFG_getDefaultView() == 2);
@@ -39,10 +50,14 @@ int main(int argc, char **argv) {
     CFG_sync();
     CFG_init(NULL, NULL);
     assert(CFG_getLanguage() == 1);
+    assert(CFG_getFontSizePercent() == 110);
     assert(!CFG_getQuickResume());
     assert(CFG_getSwitcherAllRecents());
     assert(CFG_getSelectVolumeBrightness());
     assert(CFG_getAutoState());
+    assert(CFG_getMenuLayout() == 3);
+    CFG_setMenuLayout(99); assert(CFG_getMenuLayout() == 0);
+    CFG_setMenuLayout(3);
     CFG_setBackgroundFile("landscape.png");
     CFG_init(NULL, NULL);
     assert(!strcmp(CFG_getBackgroundFile(), "landscape.png"));
@@ -69,8 +84,22 @@ int main(int argc, char **argv) {
     CFG_init(NULL, NULL);
     assert(CFG_getLanguage() == 0);
     assert(!strcmp(TR("hello", "bonjour"), "hello"));
+    const char *expected[] = {"Apariencia", "Aspetto", "Megjelenés", "Aparência", "Вигляд", "Darstellung"};
+    for (int i = 2; i <= 7; ++i) {
+        CFG_setLanguage(i);
+        assert(!strcmp(TR("Appearance", "Apparence"), expected[i - 2]));
+        assert(!strcmp(TR("Not translated", "Non traduit"), "Not translated"));
+        CFG_sync(); CFG_init(NULL, NULL);
+        assert(CFG_getLanguage() == i);
+    }
     CFG_setLanguage(42);
     assert(CFG_getLanguage() == 0);
+    CFG_setFontSizePercent(120);
+    CFG_sync();
+    CFG_init(font_callback, NULL);
+    assert(font_loads == 1 && observed_size == 120);
+    CFG_setFontSizePercent(90);
+    assert(font_loads == 2 && observed_size == 90);
     puts("Language persistence and fallback: OK");
     return 0;
 }

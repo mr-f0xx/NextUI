@@ -209,7 +209,13 @@ bool environment_callback(unsigned cmd, void *data) { // copied from picoarch in
 	}
 	case RETRO_ENVIRONMENT_GET_LANGUAGE: { /* 39 */
 		// puts("RETRO_ENVIRONMENT_GET_LANGUAGE");
-		if (data) *(int *) data = CFG_getLanguage() == 1 ? RETRO_LANGUAGE_FRENCH : RETRO_LANGUAGE_ENGLISH;
+		if (data) {
+            static const int langs[] = {RETRO_LANGUAGE_ENGLISH, RETRO_LANGUAGE_FRENCH,
+                RETRO_LANGUAGE_SPANISH, RETRO_LANGUAGE_ITALIAN, RETRO_LANGUAGE_HUNGARIAN,
+                RETRO_LANGUAGE_PORTUGUESE_BRAZIL, RETRO_LANGUAGE_UKRAINIAN, RETRO_LANGUAGE_GERMAN};
+            int language = CFG_getLanguage();
+            *(int *)data = language >= 0 && language < (int)(sizeof(langs) / sizeof(langs[0])) ? langs[language] : RETRO_LANGUAGE_ENGLISH;
+        }
 		break;
 	}
 	case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER: { /* (40 | RETRO_ENVIRONMENT_EXPERIMENTAL) */
@@ -260,7 +266,7 @@ bool environment_callback(unsigned cmd, void *data) { // copied from picoarch in
 		if (options && options->us) {
 			OptionList_reset();
 			OptionList_init(options->us);
-			if (CFG_getLanguage() == 1 && options->local) OptionList_applyLocal(options->local);
+			if (CFG_getLanguage() != 0 && options->local) OptionList_applyLocal(options->local);
 			Config_readOptions();
 		}
 		break;
@@ -341,7 +347,7 @@ bool environment_callback(unsigned cmd, void *data) { // copied from picoarch in
 			if (intl && intl->us) {
 				OptionList_reset();
 				OptionList_v2_init(intl->us);
-				if (CFG_getLanguage() == 1 && intl->local) OptionList_v2_applyLocal(intl->local);
+				if (CFG_getLanguage() != 0 && intl->local) OptionList_v2_applyLocal(intl->local);
 				Config_readOptions();
 			}
 		}

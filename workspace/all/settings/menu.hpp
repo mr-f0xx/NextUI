@@ -219,7 +219,7 @@ class MenuItem : public AbstractMenuItem
 {
     std::vector<std::any> values;
     std::vector<std::string> labels;
-    int valueIdx;
+    int valueIdx{-1};
 
     void generateDefaultLabels(const std::string& suffix = "");
     virtual void initSelection() override;
@@ -255,12 +255,14 @@ public:
 
     const std::any getValue() const override
     {
-        assert(valueIdx >= 0);
+        // Submenu-only entries have no selectable value. The renderer checks
+        // has_value() before drawing one, so an empty any is the right result.
+        if (valueIdx < 0 || static_cast<size_t>(valueIdx) >= values.size()) return {};
         return values[valueIdx];
     }
     const std::string getLabel() const override
     {
-        assert(valueIdx >= 0);
+        if (valueIdx < 0 || static_cast<size_t>(valueIdx) >= labels.size()) return {};
         return labels[valueIdx];
     }
     const std::vector<std::any> getValues() const override{ return values; }

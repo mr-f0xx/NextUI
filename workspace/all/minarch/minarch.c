@@ -226,7 +226,8 @@ int main(int argc , char* argv[]) {
 		RA_loadGame(rom_path_for_ra, game.data, game.size, core.tag);
 	}
 	
-	State_resume();
+	// The resume point is loaded after the core has produced its first frame.
+	// Some cores do not initialize their serialization state until retro_run.
 	Menu_initState(); // make ready for state shortcuts
 
 	PWR_disableAutosleep();
@@ -253,9 +254,6 @@ int main(int argc , char* argv[]) {
 	initShaders();
 	Config_readOptions();
 	applyShaderSettings();
-	int rewind_initialized = Rewind_init(core.serialize_size ? core.serialize_size() : 0);
-	rewind_init_ready = 1;  // Mark setup as attempted, even if rewind init failed, so option changes can retry it later.
-	if (rewind_initialized && core.serialize_size) Rewind_on_state_change();
 	// release config when all is loaded
 	Config_free();
 
@@ -265,10 +263,20 @@ int main(int argc , char* argv[]) {
 	// if the config didn't specify the desired cpu speed, the default is 0 = auto
 	setOverclock(overclock);
 
+	int first_frame = 1;
 	while (!quit) {
 		GFX_startFrame();
 
 		run_frame();
+        if (first_frame) {
+            first_frame = 0;
+            State_resume();
+            // Initialize after the first frame and restore, when cores report
+            // their real serialization size and rewind can seed the loaded state.
+            int rewind_initialized = Rewind_init(core.serialize_size ? core.serialize_size() : 0);
+            rewind_init_ready = 1;
+            if (rewind_initialized && core.serialize_size) Rewind_on_state_change();
+        }
 		
 		// Process RetroAchievements for this frame
 		RA_doFrame();

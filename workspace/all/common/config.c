@@ -36,6 +36,7 @@ void CFG_defaults(NextUISettings *cfg)
     NextUISettings defaults = {
         .fontFile = CFG_DEFAULT_FONT_FILE,
         .fontStyle = CFG_DEFAULT_FONT_STYLE,
+        .fontSizePercent = CFG_DEFAULT_FONT_SIZE_PERCENT,
         .color1_255 = CFG_DEFAULT_COLOR1,
         .color2_255 = CFG_DEFAULT_COLOR2,
         .color3_255 = CFG_DEFAULT_COLOR3,
@@ -63,6 +64,7 @@ void CFG_defaults(NextUISettings *cfg)
         .showTools = CFG_DEFAULT_SHOWTOOLS,
         .showCollections = CFG_DEFAULT_SHOWCOLLECTIONS,
         .showGameArt = CFG_DEFAULT_SHOWGAMEART,
+        .menuLayout = 0,
         .gameSwitcherScaling = CFG_DEFAULT_GAMESWITCHERSCALING,
         .defaultView = CFG_DEFAULT_VIEW,
         .showQuickSwitcherUi = CFG_DEFAULT_SHOWQUICKWITCHERUI,
@@ -153,7 +155,6 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
     CFG_defaults(&settings);
     settings.onFontChange = cb;
     settings.onColorSet = ccb;
-    bool fontLoaded = false;
 
     char settingsPath[MAX_PATH];
     sprintf(settingsPath, "%s/minuisettings.txt", SHARED_USERDATA_PATH);
@@ -187,7 +188,6 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
                     CFG_setFontFile("font1.ttf");
                 else
                     CFG_setFontFile(value);
-                fontLoaded = true;
                 continue;
             }
             if (strncmp(line, "palette=", 8) == 0)
@@ -294,6 +294,11 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
             if (sscanf(line, "collections=%i", &temp_value) == 1)
             {
                 CFG_setShowCollections((bool)temp_value);
+                continue;
+            }
+            if (sscanf(line, "menuLayout=%i", &temp_value) == 1)
+            {
+                CFG_setMenuLayout(temp_value);
                 continue;
             }
             if (sscanf(line, "gameart=%i", &temp_value) == 1)
@@ -538,6 +543,10 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
                 CFG_setRAAchievementSortOrder(temp_value);
                 continue;
             }
+            if (sscanf(line, "fontSizePercent=%i", &temp_value) == 1) {
+                CFG_setFontSizePercent(temp_value);
+                continue;
+            }
             if (sscanf(line, "fontStyle=%i", &temp_value) == 1)
             {
                 CFG_setFontStyle(temp_value);
@@ -575,9 +584,8 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
     CFG_setColor(5, CFG_getColor(COLOR_LIST_TEXT_SELECTED));
     CFG_setColor(6, CFG_getColor(COLOR_HINT));
     CFG_setColor(7, CFG_getColor(COLOR_BACKGROUND));
-    // avoid reloading the font if not neccessary
-    if (!fontLoaded)
-        CFG_setFontFile(CFG_getFontFile());
+    // Load once after every setting (including font size and style) is known.
+    CFG_setFontFile(CFG_getFontFile());
 }
 
 /* Only filenames in the SD card Backgrounds directory can be persisted. */
@@ -625,9 +633,8 @@ void CFG_setFontFile(const char* filename)
     if (!filename || !filename[0]) {
         strncpy(settings.fontFile, CFG_DEFAULT_FONT_FILE, sizeof(settings.fontFile) - 1);
         settings.fontFile[sizeof(settings.fontFile) - 1] = '\0';
-    } else {
-        strncpy(settings.fontFile, filename, sizeof(settings.fontFile) - 1);
-        settings.fontFile[sizeof(settings.fontFile) - 1] = '\0';
+    } else if (filename != settings.fontFile) {
+        snprintf(settings.fontFile, sizeof(settings.fontFile), "%s", filename);
     }
 
     // resolve full path: all fonts live in RES_PATH
@@ -641,8 +648,13 @@ void CFG_setFontFile(const char* filename)
         snprintf(fontPath, sizeof(fontPath), "%s/%s", RES_PATH, settings.fontFile);
     }
 
-    if (settings.onFontChange)
+    if (settings.onFontChange && !loadingSettings && settings.onFontChange(fontPath) != 0 &&
+        strcmp(settings.fontFile, CFG_DEFAULT_FONT_FILE) != 0) {
+        // Keep the selected face as the preference: it can be used again if
+        // the language changes, even though this session needs the fallback.
+        snprintf(fontPath, sizeof(fontPath), "%s/%s", RES_PATH, CFG_DEFAULT_FONT_FILE);
         settings.onFontChange(fontPath);
+    }
 }
 
 uint32_t CFG_getColor(int color_id)
@@ -921,6 +933,12 @@ void CFG_setShowCollections(bool show)
     CFG_sync();
 }
 
+int CFG_getMenuLayout(void) { return settings.menuLayout; }
+void CFG_setMenuLayout(int layout) {
+    settings.menuLayout = (layout >= 0 && layout <= 4) ? layout : 0;
+    CFG_sync();
+}
+
 bool CFG_getShowGameArt(void)
 {
     return settings.showGameArt;
@@ -1067,7 +1085,7 @@ int CFG_getLanguage(void)
 
 void CFG_setLanguage(int language)
 {
-    settings.language = (language == 1) ? 1 : 0;
+    settings.language = (language >= 0 && language <= 7) ? language : 0;
 }
 
 int CFG_getDefaultView(void)
@@ -1388,6 +1406,13 @@ void CFG_setRAAchievementSortOrder(int sortOrder)
 {
     settings.raAchievementSortOrder = clamp(sortOrder, 0, RA_SORT_COUNT - 1);
     CFG_sync();
+}
+
+int CFG_getFontSizePercent(void) { return settings.fontSizePercent; }
+void CFG_setFontSizePercent(int value) {
+    settings.fontSizePercent = ((clamp(value, 80, 120) + 5) / 10) * 10;
+    CFG_sync();
+    if (!loadingSettings) CFG_setFontFile(CFG_getFontFile());
 }
 
 int CFG_getFontStyle(void)
@@ -1740,6 +1765,7 @@ void CFG_sync(void)
     fprintf(file, "selectVolumeBrightness=%i\n", settings.selectVolumeBrightness);
     fprintf(file, "tools=%i\n", settings.showTools);
 	fprintf(file, "collections=%i\n", settings.showCollections);
+    fprintf(file, "menuLayout=%i\n", settings.menuLayout);
     fprintf(file, "gameart=%i\n", settings.showGameArt);
     fprintf(file, "showfoldernamesatroot=%i\n", settings.showFolderNamesAtRoot);
     fprintf(file, "screentimeout=%i\n", settings.screenTimeoutSecs);
@@ -1787,6 +1813,7 @@ void CFG_sync(void)
     fprintf(file, "raProgressNotificationDuration=%i\n", settings.raProgressNotificationDuration);
     fprintf(file, "raAchievementSortOrder=%i\n", settings.raAchievementSortOrder);
     fprintf(file, "fontStyle=%i\n", settings.fontStyle);
+    fprintf(file, "fontSizePercent=%i\n", settings.fontSizePercent);
     fprintf(file, "gameSwitcherCurtain=%i\n", settings.gameSwitcherCurtain);
     fprintf(file, "inputPromptStyle=%i\n", settings.inputPromptStyle);
 

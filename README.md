@@ -189,3 +189,29 @@ Enable **Settings → Display → Select + volume brightness** to adjust brightn
 ### Brick Pro ambient lighting
 
 Brick Pro ambient lighting supports **Sticks** and **Sticks/LR** in addition to the existing modes. On this model, LR refers to the rear triggers; the joysticks are a separate zone. Ambient updates avoid rewriting unchanged Brick Pro zones.
+
+### Fonts and language coverage
+
+Settings → Appearance offers eleven additional typefaces and a font-size setting from 80% to 120%. The bundled fonts are from Google Fonts and their SIL Open Font License files are in `SYSTEM/res/font-licenses`. Larger text may not fit every fixed-size screen. Fonts without the characters required by the selected language fall back to the default face.
+
+Spanish, Italian, Hungarian, Brazilian Portuguese, Ukrainian, and German are available as **partial** translations: untranslated interface text falls back to English. Compatible libretro cores receive the selected language. Restart Settings after changing language. Standalone third-party paks (including NextCommander/Files) do not automatically inherit these translations and require their own localization support.
+
+### Optional redesigned launcher
+
+In Settings → Appearance → Main menu layout, select List, Grid, Carousel, or
+Backdrop. Classic keeps the existing launcher. Leave Settings to restart the
+launcher and apply the choice. The redesigned root uses L1/R1 to switch between
+Home (recent games), Consoles, Collections, and Tools; unavailable or disabled
+tabs are hidden. A opens an item, B returns, and the existing resume and Game
+Switcher controls remain available. Artwork uses the existing `.media/<game>.png`
+convention and missing artwork falls back to a text card.
+
+This is an adaptation inspired by nx-handheld, not a pixel-identical port: Home
+currently shows recents rather than its pinned dashboard, and the layouts use
+NextUI's existing assets and launch behavior. Device rendering and controls
+still require hardware verification.
+
+If a redesigned layout prevents the launcher from being used, hold **B** while
+the launcher starts to use Classic for that session. This recovery shortcut
+is available in builds containing the launcher recovery change; it does not
+change your saved layout setting. You can then choose Classic in Settings.

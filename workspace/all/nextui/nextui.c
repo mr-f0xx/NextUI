@@ -1,4 +1,7 @@
 #include "i18n.h"
+#include "menu_art.h"
+#include "menu_layout.h"
+#include "menu_tabs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <msettings.h>
@@ -1198,6 +1201,10 @@ static void readyResume(Entry* entry) {
 }
 
 /* A separate, non-owning view keeps the full Recents list intact. */
+static int menuArtExists(const char *path) {
+    return exists((char *)path);
+}
+
 static void buildSwitcherRecents(void) {
     if (switcherRecents) Array_free(switcherRecents);
     switcherRecents = Array_new();
@@ -1213,17 +1220,7 @@ static void buildSwitcherRecents(void) {
 }
 
 static void switcherArtPath(Entry *entry, char *path, size_t size) {
-    path[0] = '\0';
-    char rom[MAX_PATH], folder[MAX_PATH], name[MAX_PATH];
-    if (snprintf(rom, sizeof(rom), "%s", entry->path) >= (int)sizeof(rom)) return;
-    char *slash = strrchr(rom, '/');
-    if (!slash) return;
-    snprintf(name, sizeof(name), "%s", slash + 1);
-    *slash = '\0';
-    snprintf(folder, sizeof(folder), "%s", rom);
-    char *dot = strrchr(name, '.');
-    if (dot) *dot = '\0';
-    if (snprintf(path, size, "%s/.media/%s.png", folder, name) >= (int)size || !exists(path)) path[0] = '\0';
+    MenuArt_gamePath(entry ? entry->path : NULL, path, size, menuArtExists);
 }
 
 static void saveLast(char* path);
@@ -2296,6 +2293,195 @@ void cleanupImageLoaderPool() {
 }
 ///////////////////////////////////////
 
+/* Optional redesigned launcher. Entries continue to be owned by Directory,
+ * so the existing open/resume/recents code remains the sole launch path. */
+static enum MenuTab redesign_tab = MENU_TAB_HOME;
+static enum MenuTab redesign_tabs[MENU_TAB_COUNT];
+static int redesign_tab_count = 0;
+static MenuTabSelection redesign_positions[MENU_TAB_COUNT];
+
+static void Redesign_refreshTabs(void) {
+    Array *systems = getRoms();
+    MenuTabVisibility visible = {
+        systems && systems->count > 0,
+        CFG_getShowCollections() && hasCollections(),
+        CFG_getShowTools() && !simple_mode && hasTools()
+    };
+    if (systems) EntryArray_free(systems);
+    redesign_tab_count = MenuTabs_visible(visible, redesign_tabs);
+    redesign_tab = MenuTabs_resolve(redesign_tabs, redesign_tab_count, redesign_tab);
+}
+
+static void Redesign_setRoot(enum MenuTab tab) {
+    if (!stack || stack->count != 1) return;
+    Directory *root = stack->items[0];
+    EntryArray_free(root->entries);
+    IntArray_free(root->alphas);
+    root->alphas = IntArray_new();
+    if (tab == MENU_TAB_HOME) root->entries = CFG_getShowRecents() ? getRecents() : Array_new();
+    else if (tab == MENU_TAB_CONSOLES) root->entries = getRoms();
+    else if (tab == MENU_TAB_COLLECTIONS) root->entries = getCollections();
+    else {
+        char tools[MAX_PATH];
+        snprintf(tools, sizeof(tools), "%s/Tools/%s", SDCARD_PATH, PLATFORM);
+        root->entries = getEntries(tools);
+    }
+    if (!root->entries) root->entries = Array_new();
+    /* Home is ordered by play time, not alphabetically. Building the classic
+     * alphabet index for it can overflow its fixed 27-entry table. */
+    if (root->entries->count) IntArray_push(root->alphas, 0);
+    for (int i = 0; i < root->entries->count; ++i)
+        ((Entry *)root->entries->items[i])->alpha = 0;
+    MenuTabSelection pos = MenuTabs_clamp(redesign_positions[tab], root->entries->count, MAIN_ROW_COUNT);
+    root->selected = pos.selected; root->start = pos.start; root->end = pos.end;
+    redesign_tab = tab;
+    top = root;
+}
+
+/* Starting the redesigned view in a restored Settings/Tools directory hides
+ * the tab strip, because tabs only operate at the root. Start at Home instead;
+ * the classic mode still restores the last directory as before. */
+static void Redesign_openHome(void) {
+    if (!stack || !stack->count) return;
+    while (stack->count > 1) DirectoryArray_pop(stack);
+    top = stack->items[0];
+    Redesign_setRoot(MENU_TAB_HOME);
+}
+
+static void Redesign_switchTab(int direction) {
+    if (stack->count != 1) return;
+    redesign_positions[redesign_tab] = (MenuTabSelection){top->selected, top->start, top->end};
+    int current = MenuTabs_index(redesign_tabs, redesign_tab_count, redesign_tab);
+    int next = MenuTabs_step(current < 0 ? 0 : current, redesign_tab_count, direction);
+    Redesign_setRoot(redesign_tabs[next]);
+}
+
+static void Redesign_text(SDL_Surface *dst, const char *label, SDL_Rect rect, int selected) {
+    if (!label || rect.w <= 0 || rect.h <= 0) return;
+    char textbuf[256];
+    // GFX_getTextWidth copies its input without a size bound; a long ROM
+    // alias can otherwise overflow this buffer before we draw any frame.
+    snprintf(textbuf, sizeof(textbuf), "%s", label);
+    SDL_Color color = selected ? (SDL_Color){255,255,255,255} : (SDL_Color){210,215,224,255};
+    SDL_LockMutex(fontMutex);
+    SDL_Surface *text = TTF_RenderUTF8_Blended(font.large, textbuf, color);
+    SDL_UnlockMutex(fontMutex);
+    if (text) {
+        SDL_Rect src = {0, 0, MIN(text->w, rect.w), MIN(text->h, rect.h)};
+        SDL_Rect target = {rect.x, rect.y + MAX(0, (rect.h - src.h) / 2), 0, 0};
+        SDL_BlitSurface(text, &src, dst, &target);
+        SDL_FreeSurface(text);
+    }
+}
+
+static void Redesign_art(Entry *entry, SDL_Rect target) {
+    if (!entry || target.w < 1 || target.h < 1) return;
+    char path[1024];
+    if (!MenuArt_gamePath(entry->path, path, sizeof(path), menuArtExists)) return;
+    SDL_Surface *image = IMG_Load(path);
+    if (!image) return;
+    if (image->w > 0 && image->h > 0) {
+        float scale = MIN((float)target.w / image->w, (float)target.h / image->h);
+        int w = MAX(1, (int)(image->w * scale)), h = MAX(1, (int)(image->h * scale));
+        SDL_Rect dest = {target.x + (target.w - w) / 2, target.y + (target.h - h) / 2, w, h};
+        SDL_BlitScaled(image, NULL, screen, &dest);
+    }
+    SDL_FreeSurface(image);
+}
+
+static void Redesign_backdrop(Entry *entry, SDL_Rect target) {
+    if (!entry || target.w <= 0 || target.h <= 0) return;
+    char path[1024];
+    if (!MenuArt_gamePath(entry->path, path, sizeof(path), menuArtExists)) return;
+    SDL_Surface *image = IMG_Load(path);
+    if (!image) return;
+    if (image->w > 0 && image->h > 0) {
+        SDL_Rect src = {0, 0, image->w, image->h};
+        if ((long long)image->w * target.h > (long long)target.w * image->h) {
+            src.w = MAX(1, (int)((long long)image->h * target.w / target.h));
+            src.x = (image->w - src.w) / 2;
+        } else {
+            src.h = MAX(1, (int)((long long)image->w * target.h / target.w));
+            src.y = (image->h - src.h) / 2;
+        }
+        SDL_SetSurfaceBlendMode(image, SDL_BLENDMODE_BLEND);
+        SDL_SetSurfaceAlphaMod(image, 80);
+        SDL_BlitScaled(image, &src, screen, &target);
+    }
+    SDL_FreeSurface(image);
+}
+
+static void Redesign_draw(int layout) {
+    // A refreshed directory can be shorter than the saved selection.
+    MenuTabSelection safe = MenuTabs_clamp(
+        (MenuTabSelection){top->selected, top->start, top->end},
+        top->entries->count, MAIN_ROW_COUNT);
+    top->selected = safe.selected;
+    top->start = safe.start;
+    top->end = safe.end;
+    const int w = screen->w, h = screen->h;
+    const int margin = MAX(6, w / 40);
+    const int top_y = MAX(SCALE1(PILL_SIZE), h / 8);
+    const int bottom = h - MAX(SCALE1(PILL_SIZE), h / 8);
+    const int title_h = MAX(24, h / 12);
+    SDL_Rect body = {0, top_y, w, MAX(1, bottom - top_y)};
+    SDL_FillRect(screen, &body, SDL_MapRGB(screen->format, 20, 24, 33));
+    if (layout == 4 && top->entries->count > 0)
+        Redesign_backdrop(top->entries->items[top->selected], body);
+    if (stack->count == 1) {
+        static const char *labels[MENU_TAB_COUNT] = {"Home", "Consoles", "Collections", "Tools"};
+        int width = MAX(1, (w - 2 * margin) / MAX(1, redesign_tab_count));
+        for (int i = 0; i < redesign_tab_count; ++i) {
+            enum MenuTab id = redesign_tabs[i];
+            SDL_Rect r = {margin + i * width, top_y, width - margin, title_h};
+            if (id == redesign_tab) SDL_FillRect(screen, &r, SDL_MapRGB(screen->format, 51, 71, 99));
+            Redesign_text(screen, labels[id], r, id == redesign_tab);
+        }
+    } else {
+        SDL_Rect r = {margin, top_y, w - 2 * margin, title_h};
+        Redesign_text(screen, top->name, r, 1);
+    }
+    int y = top_y + title_h + margin, available = bottom - y - margin;
+    if (available < 1) return;
+    int count = top->entries->count, selected = top->selected;
+    if (!count) {
+        SDL_Rect r = {margin, y, w - 2 * margin, available};
+        const char *empty = stack->count == 1 && redesign_tab == MENU_TAB_HOME
+            ? TR("No recent games. Press R1 for Consoles.", "Aucun jeu recent. R1 pour les consoles.")
+            : TR("Nothing here yet", "Rien pour le moment");
+        Redesign_text(screen, empty, r, 0);
+    } else if (layout == 2 || layout == 3) {
+        int columns = 3, rows = layout == 2 ? 2 : 1;
+        int cell_w = (w - margin * (columns + 1)) / columns;
+        int cell_h = (available - margin * (rows - 1)) / rows;
+        int start = layout == 2 ? MenuLayout_gridStart(selected, count, columns, rows) : MAX(0, MIN(selected - 1, count - columns));
+        for (int k = 0; k < columns * rows && start + k < count; ++k) {
+            int index = start + k;
+            SDL_Rect card = {margin + (k % columns) * (cell_w + margin), y + (k / columns) * (cell_h + margin), cell_w, cell_h};
+            SDL_FillRect(screen, &card, SDL_MapRGB(screen->format, index == selected ? 56 : 37, index == selected ? 83 : 43, index == selected ? 120 : 55));
+            int label_h = MIN(title_h, card.h);
+            SDL_Rect art = {card.x + margin / 2, card.y + margin / 2, card.w - margin, card.h - label_h - margin};
+            Redesign_art(top->entries->items[index], art);
+            SDL_Rect label = {card.x + margin / 2, card.y + card.h - label_h, card.w - margin, label_h};
+            Redesign_text(screen, ((Entry *)top->entries->items[index])->name, label, index == selected);
+        }
+    } else {
+        int width = layout == 4 ? w * 45 / 100 : w * 55 / 100;
+        int row_h = MAX(1, title_h);
+        int rows = MAX(1, available / row_h);
+        int start = MAX(0, MIN(selected - rows / 2, MAX(0, count - rows)));
+        SDL_Rect art = {width + margin, y, w - width - 2 * margin, available};
+        if (layout != 4) Redesign_art(top->entries->items[selected], art);
+        for (int i = start; i < count && i < start + rows; ++i) {
+            SDL_Rect r = {margin, y + (i - start) * row_h, width - margin, row_h};
+            if (i == selected) SDL_FillRect(screen, &r, SDL_MapRGB(screen->format, 56, 83, 120));
+            Redesign_text(screen, ((Entry *)top->entries->items[i])->name, r, i == selected);
+        }
+    }
+    if (stack->count == 1) GFX_blitButtonGroup((char*[]){"L1", "TABS", "A", "OPEN", NULL}, 1, screen, 1);
+    else GFX_blitButtonGroup((char*[]){"B", "BACK", "A", "OPEN", NULL}, 1, screen, 1);
+}
+
 int main (int argc, char *argv[]) {
 	// LOG_info("time from launch to:\n");
 	// unsigned long main_begin = SDL_GetTicks();
@@ -2312,6 +2498,10 @@ int main (int argc, char *argv[]) {
 // LOG_info("- graphics init: %lu\n", SDL_GetTicks() - main_begin);
 
 	PAD_init();
+    // Recovery for an unusable optional layout. This affects only this
+    // process: the user can return to Settings without losing their choice.
+    PAD_poll();
+    int classic_safe_start = PAD_isPressed(BTN_B);
 	// LOG_info("- input init: %lu\n", SDL_GetTicks() - main_begin);
 	VIB_init();
 	PWR_init();
@@ -2321,6 +2511,16 @@ int main (int argc, char *argv[]) {
 	// start my threaded image loader :D
 	initImageLoaderPool();
 	Menu_init();
+    int redesigned_layout = classic_safe_start ? 0 : CFG_getMenuLayout();
+    LOG_info("Launcher layout: configured=%d active=%d safe-start=%d\n",
+             CFG_getMenuLayout(), redesigned_layout, classic_safe_start);
+    if (redesigned_layout) {
+        LOG_info("Redesigned launcher: building tabs\n");
+        Redesign_refreshTabs();
+        Redesign_openHome();
+        LOG_info("Redesigned launcher: tabs=%d depth=%d entries=%d\n",
+                 redesign_tab_count, stack->count, top->entries->count);
+    }
 	buildSwitcherRecents();
 	int qm_row = 0;
 	int qm_col = 0;
@@ -2564,6 +2764,18 @@ int main (int argc, char *argv[]) {
 				switcher_selected = 0;
 				dirty = 1;
 			}
+			else if (total > 0 && redesigned_layout) {
+                int direction = -1;
+                if (PAD_justRepeated(BTN_UP)) direction = MENU_UP;
+                else if (PAD_justRepeated(BTN_DOWN)) direction = MENU_DOWN;
+                else if (PAD_justRepeated(BTN_LEFT)) direction = MENU_LEFT;
+                else if (PAD_justRepeated(BTN_RIGHT)) direction = MENU_RIGHT;
+                if (direction >= 0) {
+                    selected = MenuLayout_move((enum MenuLayout)(redesigned_layout - 1), selected, total, 3, direction);
+                    MenuTabSelection pos = MenuTabs_clamp((MenuTabSelection){selected, top->start, top->end}, total, MAIN_ROW_COUNT);
+                    top->start = pos.start; top->end = pos.end;
+                }
+            }
 			else if (total>0) {
 				if (PAD_justRepeated(BTN_UP)) {
 					if (selected==0 && !PAD_justPressed(BTN_UP)) {
@@ -2629,7 +2841,15 @@ int main (int argc, char *argv[]) {
 				}
 			}
 
-			if (PAD_justRepeated(BTN_L1) && !PAD_isPressed(BTN_R1) && !PWR_ignoreSettingInput(BTN_L1, show_setting)) { // previous alpha
+            if (redesigned_layout && stack->count == 1 && !show_setting &&
+                (PAD_justRepeated(BTN_L1) || PAD_justRepeated(BTN_R1))) {
+                int direction = PAD_justRepeated(BTN_L1) ? -1 : 1;
+                Redesign_switchTab(direction);
+                total = top->entries->count;
+                selected = top->selected;
+                dirty = 1;
+            }
+			else if (total > 0 && PAD_justRepeated(BTN_L1) && !PAD_isPressed(BTN_R1) && !PWR_ignoreSettingInput(BTN_L1, show_setting)) { // previous alpha
 				Entry* entry = top->entries->items[selected];
 				int i = entry->alpha-1;
 				if (i>=0) {
@@ -2642,7 +2862,7 @@ int main (int argc, char *argv[]) {
 					}
 				}
 			}
-			else if (PAD_justRepeated(BTN_R1) && !PAD_isPressed(BTN_L1) && !PWR_ignoreSettingInput(BTN_R1, show_setting)) { // next alpha
+			else if (total > 0 && PAD_justRepeated(BTN_R1) && !PAD_isPressed(BTN_L1) && !PWR_ignoreSettingInput(BTN_R1, show_setting)) { // next alpha
 				Entry* entry = top->entries->items[selected];
 				int i = entry->alpha+1;
 				if (i<top->alphas->count) {
@@ -2661,7 +2881,7 @@ int main (int argc, char *argv[]) {
 				dirty = 1;
 			}
 
-			Entry* entry = top->entries->items[top->selected];
+			Entry* entry = total > 0 ? top->entries->items[top->selected] : NULL;
 
 			if (dirty && total>0)
 				readyResume(entry);
@@ -2673,8 +2893,11 @@ int main (int argc, char *argv[]) {
 				dirty = 1;
 			}
 			else if (total>0 && PAD_justPressed(BTN_A)) {
+                int opened_type = entry->type; /* opening can rebuild and free the stack */
+                if (redesigned_layout && stack->count == 1)
+                    redesign_positions[redesign_tab] = (MenuTabSelection){top->selected, top->start, top->end};
 				Entry_open(entry);
-				if(entry->type == ENTRY_DIR) {
+				if(opened_type == ENTRY_DIR) {
 					animationdirection = SLIDE_LEFT;
 					total = top->entries->count;
 				}
@@ -2684,6 +2907,7 @@ int main (int argc, char *argv[]) {
 			}
 			else if (PAD_justPressed(BTN_B) && stack->count>1) {
 				closeDirectory();
+                if (redesigned_layout && stack->count == 1) Redesign_setRoot(redesign_tab);
 				animationdirection = SLIDE_RIGHT;
 				total = top->entries->count;
 				dirty = 1;
@@ -3029,30 +3253,31 @@ int main (int argc, char *argv[]) {
 				switcherSur = GFX_captureRendererToSurface();
 				lastScreen = SCREEN_GAMESWITCHER;
 			}
+            else if (redesigned_layout) {
+                GFX_clearLayers(LAYER_ALL);
+                list_show_entry_names = false;
+                is_scrolling = 0;
+                folderbgchanged = 0;
+                thumbchanged = 0;
+                animationdirection = ANIM_NONE;
+                static int logged_first_redesign = 0;
+                if (!logged_first_redesign) LOG_info("Redesigned launcher: drawing first frame\n");
+                Redesign_draw(redesigned_layout);
+                if (!logged_first_redesign) {
+                    LOG_info("Redesigned launcher: first frame drawn\n");
+                    logged_first_redesign = 1;
+                }
+                lastScreen = SCREEN_GAMELIST;
+            }
 			else { // if currentscreen == SCREEN_GAMELIST
 				// background and game art file path stuff
 				Entry* entry = top->entries->items[top->selected];
 				assert(entry);
-				char tmp_path[MAX_PATH];
-				strncpy(tmp_path, entry->path, sizeof(tmp_path) - 1);
-				tmp_path[sizeof(tmp_path) - 1] = '\0';
-
-				char* res_name = strrchr(tmp_path, '/');
-				if (res_name) res_name++;
-
 				char path_copy[1024];
 				strncpy(path_copy, entry->path, sizeof(path_copy) - 1);
 				path_copy[sizeof(path_copy) - 1] = '\0';
 
 				char* rompath = dirname(path_copy);
-
-				char res_copy[1024];
-				strncpy(res_copy, res_name, sizeof(res_copy) - 1);
-				res_copy[sizeof(res_copy) - 1] = '\0';
-
-				char* dot = strrchr(res_copy, '.');
-				if (dot) *dot = '\0';
-
 
 				// this is only a choice on the root folder
 				list_show_entry_names = stack->count > 1 || CFG_getShowFolderNamesAtRoot();
@@ -3082,7 +3307,7 @@ int main (int argc, char *argv[]) {
 				if (total > 0) {
 					if(CFG_getShowGameArt()) {
 						char thumbpath[1024];
-						snprintf(thumbpath, sizeof(thumbpath), "%s/.media/%s.png", rompath, res_copy);
+                        MenuArt_gamePath(entry->path, thumbpath, sizeof(thumbpath), menuArtExists);
 						had_thumb = 0;
 						startLoadThumb(thumbpath, onThumbLoaded, NULL);
 						int max_w = (int)(screen->w - (screen->w * CFG_getGameArtWidth()));
@@ -3276,7 +3501,7 @@ int main (int argc, char *argv[]) {
 				}
 				SDL_UnlockMutex(bgMutex);
 			}
-			else if(lastScreen == SCREEN_GAMELIST) {
+			else if(lastScreen == SCREEN_GAMELIST && !redesigned_layout) {
 				SDL_LockMutex(bgMutex);
 				if(folderbgchanged) {
 					if(folderbgbmp)
@@ -3322,11 +3547,19 @@ int main (int argc, char *argv[]) {
 				}
 				SDL_UnlockMutex(animMutex);
 			}
-			if(!startgame) // dont flip if game gonna start
+			if(!startgame) { // dont flip if game gonna start
 				GFX_flip(screen);
+                if (redesigned_layout && currentScreen == SCREEN_GAMELIST) {
+                    static int logged_first_flip = 0;
+                    if (!logged_first_flip) {
+                        LOG_info("Redesigned launcher: first frame presented (%dx%d)\n", screen->w, screen->h);
+                        logged_first_flip = 1;
+                    }
+                }
+            }
 
 			dirty = 0;
-		} else if(getAnimationDraw() || folderbgchanged || thumbchanged || is_scrolling) {
+		} else if((!redesigned_layout || currentScreen != SCREEN_GAMELIST) && (getAnimationDraw() || folderbgchanged || thumbchanged || is_scrolling)) {
 			// honestly this whole thing is here only for the scrolling text, I set it now to run this at 30fps which is enough for scrolling text, should move this to seperate animation function eventually
 			Uint32 now = SDL_GetTicks();
 			Uint32 frame_start = now;

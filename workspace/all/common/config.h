@@ -105,6 +105,7 @@ typedef struct
 	// Theme
 	char fontFile[256];
 	char backgroundFile[201]; // filename in /Backgrounds; empty selects the legacy default
+	int fontSizePercent; // text size relative to the standard UI
 	int fontStyle; // 0x00 = TTF_STYLE_NORMAL, 0x01 = TTF_STYLE_BOLD, etc.
 	uint32_t color1_255; // not screen mapped
 	uint32_t color2_255; // not screen mapped
@@ -140,11 +141,12 @@ typedef struct
 	bool showTools;
 	bool showCollections;
 	bool showGameArt;
+    int menuLayout; /* 0 classic, 1 list, 2 grid, 3 carousel, 4 backdrop */
 	bool showFolderNamesAtRoot;
 	bool romsUseFolderBackground;
 	bool showQuickSwitcherUi;
 	int defaultView;
-	int language; // 0 = English, 1 = French
+	int language; // English, French, Spanish, Italian, Hungarian, Brazilian Portuguese, Ukrainian, German
 
 	// Mute switch
 	bool muteLeds;
@@ -207,6 +209,7 @@ typedef struct
 #define TRANSITION_COMFY  2
 
 #define CFG_DEFAULT_FONT_FILE "font1.ttf"  // Next
+#define CFG_DEFAULT_FONT_SIZE_PERCENT 100
 #define CFG_DEFAULT_FONT_STYLE 0x01 // TTF_STYLE_BOLD (MinUI default)
 #define CFG_DEFAULT_COLOR1 0xffffffffU
 #define CFG_DEFAULT_COLOR2 0x9b2257ffU
@@ -304,6 +307,8 @@ int CFG_getBackgroundPath(char *path, size_t path_size);
 const char* CFG_getFontFile(void);
 void CFG_setFontFile(const char* filename);
 // The font style to use for the UI font.
+int CFG_getFontSizePercent(void);
+void CFG_setFontSizePercent(int value);
 int CFG_getFontStyle(void);
 void CFG_setFontStyle(int style);
 // The colors to use for the UI. These are packed 0xRRGGBBAA values.
@@ -374,6 +379,8 @@ void CFG_setShowTools(bool show);
 bool CFG_getShowCollections(void);
 void CFG_setShowCollections(bool show);
 // Show/hide game art in the main menu.
+int CFG_getMenuLayout(void);
+void CFG_setMenuLayout(int layout);
 bool CFG_getShowGameArt(void);
 void CFG_setShowGameArt(bool show);
 // Use folder background or default background for roms
